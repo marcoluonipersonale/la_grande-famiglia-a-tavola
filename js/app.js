@@ -98,6 +98,7 @@ const ICONE = {
   indietro: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 5.5 8 12l6.5 6.5"/></svg>',
   avanti: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.5 5.5 16 12l-6.5 6.5"/></svg>',
   ricette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path class="piatto" d="M5 4.5h11a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11M9 8.5h6M9 11h4"/></svg>',
+  codice: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="18" height="18"><path d="M4 7V5h3M17 5h3v2M20 17v2h-3M7 19H4v-2M8 9v6M11 9v6M14 9v6M17 9v6"/></svg>',
   matita: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="18" height="18"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>',
   orologio: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" width="16" height="16"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>',
   microfono: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" width="22" height="22"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg>',
@@ -260,7 +261,7 @@ async function vistaOggi() {
     ${mancaOggi.length ? `<div class="blocco zucca" style="margin-top:14px"><b>Per oggi manca ancora:</b> ${mancaOggi.map((m) => esc(m.nome)).join(', ')}. <a href="#/spesa">Apri la spesa</a></div>` : ''}
     <h2>La giornata</h2>
     ${diOggi.length ? tabellaGiorno(diOggi, true) : `<div class="blocco vuoto-stato"><p>Nessun pasto in programma per oggi.</p><a class="btn" href="#/settimana">Apri la settimana</a></div>`}
-    <p class="variazione-link"><button class="btn vuoto piccolo" id="variazione">${ICONE.matita}Hai mangiato qualcosa di diverso? Scrivilo</button></p>
+    <p class="variazione-link"><button class="btn vuoto piccolo" id="variazione">${ICONE.matita}Hai mangiato qualcosa di diverso? Scrivilo</button> <a class="btn vuoto piccolo" href="#/prodotto">${ICONE.codice}Controlla un prodotto</a></p>
     <h2>Domani</h2>
     <div class="blocco">
       ${cenaDomani ? `<p style="margin:0 0 6px"><b>Cena:</b> ${esc(cenaDomani.testo)}</p>` : '<p class="tenue">Il menu di domani è ancora vuoto.</p>'}
@@ -442,7 +443,8 @@ async function vistaSpesa() {
     <div class="giorni-spesa" role="group" aria-label="Cosa vuoi vedere">
       ${chip('lista', `Lista della spesa${daComprare.length ? ` <small>${daComprare.length}</small>` : ''}`, !scelti.size)}
       ${giorni.map((g, i) => chip(g, i === 0 ? 'Oggi' : i === 1 ? 'Domani' : maiuscola(dataBreve(g)), scelti.has(g))).join('')}
-    </div>`;
+    </div>
+    <p class="variazione-link" style="margin:0 0 14px"><a class="btn vuoto piccolo" href="#/prodotto">${ICONE.codice}Controlla un prodotto: va bene o no?</a></p>`;
   if (scelti.size) return vistaSpesaGiorni(testa, [...scelti].sort(), cose || []);
 
   const inCasa = (cose || []).filter((c) => c.stato !== 'da_comprare' && !S.spuntatiOra?.has(c.id));
@@ -1132,6 +1134,135 @@ function attivaGrafico() {
   });
 }
 
+// ---------------------------------------------------------------- PRODOTTO (codice a barre o etichetta)
+const LETTORE_CDN = 'https://cdn.jsdelivr.net/npm/barcode-detector@3.2.4/pure/+esm';
+const FORMATI = ['ean_13', 'ean_8', 'upc_a', 'upc_e'];
+async function lettoreCodici() {
+  if ('BarcodeDetector' in window) {
+    try { const f = await window.BarcodeDetector.getSupportedFormats(); if (FORMATI.some((x) => f.includes(x))) return new window.BarcodeDetector({ formats: FORMATI }); } catch { /* sotto la libreria */ }
+  }
+  const { BarcodeDetector } = await import(LETTORE_CDN);
+  return new BarcodeDetector({ formats: FORMATI });
+}
+const coloreVoto = (v) => `hsl(${Math.round((Math.max(0, Math.min(10, v)) / 10) * 125)} 62% 40%)`;
+const parolaVoto = (v) => (v >= 9 ? 'Ottimo' : v >= 7 ? 'Buono' : v >= 5 ? 'Con moderazione' : v >= 3 ? 'Meglio di rado' : 'Da evitare');
+
+// foto ridotta a max 1600 px, in JPEG: pesa poco e si legge bene
+function ridimensiona(file, max = 1600) {
+  return new Promise((ok, ko) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas'); c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url); ok(c.toDataURL('image/jpeg', 0.85));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); ko(new Error('Foto non leggibile')); };
+    img.src = url;
+  });
+}
+
+// inquadra il codice con la fotocamera; restituisce il numero o null
+function inquadraCodice() {
+  return new Promise(async (risolvi) => {
+    const d = document.createElement('dialog');
+    d.className = 'scanner';
+    d.innerHTML = `<div class="scanner-corpo"><video playsinline muted autoplay></video><div class="mirino-codice"></div>
+      <p class="scanner-stato">Inquadra il codice a barre</p>
+      <div class="azioni"><button class="btn secondario" data-chiudi>Annulla</button></div></div>`;
+    document.body.appendChild(d); d.showModal();
+    let flusso = null, fine = false;
+    const chiudi = (v) => { if (fine) return; fine = true; flusso?.getTracks().forEach((t) => t.stop()); d.close(); d.remove(); risolvi(v); };
+    d.querySelector('[data-chiudi]').onclick = () => chiudi(null);
+    d.addEventListener('cancel', (e) => { e.preventDefault(); chiudi(null); });
+    const stato = d.querySelector('.scanner-stato'), video = d.querySelector('video');
+    try {
+      if (!navigator.mediaDevices?.getUserMedia) throw new Error('fotocamera non disponibile');
+      flusso = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } }, audio: false });
+      video.srcObject = flusso; await video.play();
+      const lettore = await lettoreCodici();
+      const giro = async () => {
+        if (fine) return;
+        try {
+          const trovati = video.readyState >= 2 ? await lettore.detect(video) : [];
+          const c = trovati.find((x) => /^\d{8,14}$/.test(x.rawValue));
+          if (c) { navigator.vibrate?.(60); return chiudi(c.rawValue); }
+        } catch { /* fotogramma non pronto */ }
+        setTimeout(giro, 180);
+      };
+      giro();
+    } catch (e) {
+      console.error(e);
+      stato.textContent = 'Non riesco ad aprire la fotocamera. Controlla il permesso nel browser, oppure scrivi il numero sotto il codice a barre.';
+    }
+  });
+}
+
+async function vistaProdotto(param = {}) {
+  const { data: storia } = await sb.from('tav_prodotti').select('id, nome, punteggio, created_at, immagine').eq('user_id', S.me.user_id).order('created_at', { ascending: false }).limit(15);
+  let scelto = null;
+  if (param.id) { const { data } = await sb.from('tav_prodotti').select('*').eq('id', param.id).maybeSingle(); scelto = data; }
+  pagina('spesa', `
+    ${testata('Controlla un prodotto', 'Va bene oppure no?', { indietro: '#/spesa' })}
+    <div class="blocco verde">
+      <p style="margin-top:0">Inquadra il codice a barre oppure fotografa la tabella dei valori nutrizionali: ti dico calorie, quanto mangiarne e un voto da <b style="color:${coloreVoto(0)}">0</b> a <b style="color:${coloreVoto(10)}">10</b> pensato per te.</p>
+      <div class="azioni"><button class="btn" id="scansiona">Inquadra il codice a barre</button>
+        <label class="btn secondario" style="cursor:pointer">Fotografa l'etichetta<input type="file" id="foto" accept="image/*" capture="environment" hidden></label></div>
+      <form id="f-codice" class="riga" style="margin-top:12px"><input type="text" name="codice" inputmode="numeric" pattern="[0-9]{8,14}" placeholder="oppure scrivi il numero del codice" aria-label="Numero del codice a barre" class="cresci"><button class="btn secondario">Cerca</button></form>
+    </div>
+    <div id="esito">${scelto ? schedaProdotto(scelto) : ''}</div>
+    ${(storia || []).length ? `<h2>Controllati di recente</h2><ul class="lista-spesa">${storia.map((x) => `<li><a class="nome" href="#/prodotto?id=${x.id}" style="text-decoration:none;color:inherit"><b>${esc(x.nome)}</b><small>${dataConMese(ymd(new Date(x.created_at)))}</small></a><span class="voto-mini" style="background:${coloreVoto(x.punteggio)}">${x.punteggio}</span></li>`).join('')}</ul>` : ''}
+    ${FIRMA}`);
+  const esito = document.getElementById('esito');
+  const analizza = async (corpo, attesa) => {
+    esito.innerHTML = `<div class="blocco"><p class="tenue" style="margin:0">${attesa}</p></div>`;
+    esito.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const r = await chiama('tav-prodotto', corpo);
+    if (r.ok) { history.replaceState(null, '', `#/prodotto?id=${r.dati.prodotto.id}`); esito.innerHTML = schedaProdotto(r.dati.prodotto); return; }
+    if (r.status === 404 && r.dati.errore === 'non_trovato') {
+      esito.innerHTML = `<div class="blocco zucca"><p style="margin-top:0"><b>Questo codice non è nell'archivio dei prodotti.</b> Fotografa la tabella dei valori nutrizionali e lo valuto dall'etichetta.</p><label class="btn" style="cursor:pointer">Fotografa l'etichetta<input type="file" accept="image/*" capture="environment" hidden data-foto-codice="${esc(corpo.codice)}"></label></div>`;
+      esito.querySelector('[data-foto-codice]').onchange = (e) => daFoto(e.target, corpo.codice);
+      return;
+    }
+    esito.innerHTML = `<div class="blocco zucca"><p style="margin:0">${esc(r.dati.errore || 'Qualcosa non va, riprova.')}</p></div>`;
+  };
+  const daFoto = async (input, codice) => {
+    const f = input.files?.[0]; if (!f) return;
+    try { const foto = await ridimensiona(f); await analizza(codice ? { codice, foto } : { foto }, 'Leggo l\'etichetta… ci vogliono una decina di secondi.'); }
+    catch (e) { errore(e); }
+    input.value = '';
+  };
+  document.getElementById('scansiona').onclick = async () => { const c = await inquadraCodice(); if (c) analizza({ codice: c }, `Codice ${esc(c)}: cerco il prodotto e lo valuto…`); };
+  document.getElementById('foto').onchange = (e) => daFoto(e.target);
+  document.getElementById('f-codice').onsubmit = (e) => { e.preventDefault(); const c = new FormData(e.target).get('codice').replace(/\D/g, ''); if (c.length >= 8) analizza({ codice: c }, `Codice ${esc(c)}: cerco il prodotto e lo valuto…`); };
+}
+
+function schedaProdotto(x) {
+  const a = x.analisi || {}, v = x.punteggio ?? a.punteggio ?? 0, p = a.per100 || {};
+  const riga = (t, k, u, dec = 1) => (p[k] == null ? '' : `<tr><th scope="row">${t}</th><td>${num(p[k], dec)} ${u}</td>${a.porzione_g ? `<td>${num(p[k] * a.porzione_g / 100, dec)} ${u}</td>` : ''}</tr>`);
+  const elenco = (l, cls) => (Array.isArray(l) && l.length ? `<ul class="${cls}">${l.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : '');
+  return `<section class="blocco prodotto">
+    <div class="prodotto-testa">
+      <div class="voto" style="--c:${coloreVoto(v)};--p:${v * 10}%"><span>${v}</span><small>/10</small></div>
+      <div class="cresci"><p class="tenue piccolo" style="margin:0">${esc(parolaVoto(v))}${a.marca ? ` · ${esc(a.marca)}` : ''}${a.quantita ? ` · ${esc(a.quantita)}` : ''}</p>
+        <h2 style="margin:2px 0 4px">${esc(x.nome || a.nome || 'Prodotto')}</h2>
+        <p style="margin:0">${esc(a.verdetto || '')}</p></div>
+    </div>
+    <div class="scala-voto" aria-hidden="true"><span style="left:${v * 10}%"></span></div>
+    <div class="due quattro" style="margin-top:14px">
+      <div class="blocco"><p class="tenue piccolo" style="margin:0">Calorie per 100 g</p><p class="numero">${num(p.kcal, 0)}<small>kcal</small></p></div>
+      <div class="blocco"><p class="tenue piccolo" style="margin:0">Per porzione${a.porzione_testo ? ` (${esc(a.porzione_testo)})` : a.porzione_g ? ` (${num(a.porzione_g, 0)} g)` : ''}</p><p class="numero">${num(a.kcal_porzione, 0)}<small>kcal</small></p></div>
+    </div>
+    ${a.porzione_consigliata ? `<div class="blocco verde" style="margin-top:12px"><b>Quanto per te:</b> ${esc(a.porzione_consigliata)}</div>` : ''}
+    ${elenco(a.pro, 'pro')}${elenco(a.contro, 'contro')}
+    ${a.alternativa ? `<p><b>Meglio:</b> ${esc(a.alternativa)}</p>` : ''}
+    <table class="tavola valori"><thead><tr><th></th><th>100 g</th>${a.porzione_g ? `<th>porzione</th>` : ''}</tr></thead><tbody>
+      ${riga('Grassi', 'grassi', 'g')}${riga('di cui saturi', 'saturi', 'g')}${riga('Carboidrati', 'carboidrati', 'g')}${riga('di cui zuccheri', 'zuccheri', 'g')}${riga('Fibre', 'fibre', 'g')}${riga('Proteine', 'proteine', 'g')}${riga('Sale', 'sale', 'g', 2)}
+    </tbody></table>
+    <p class="tenue piccolo" style="margin:8px 0 0">${a.fonte === 'foto' ? 'Valori letti dalla foto dell\'etichetta.' : 'Valori da Open Food Facts' + (a.fonte === 'codice+foto' ? ' e dalla foto.' : '.')}${a.nutriscore ? ` Nutri-Score ${esc(String(a.nutriscore).toUpperCase())}.` : ''} Il voto è una stima per il tuo obiettivo, non un parere medico.</p>
+  </section>`;
+}
+
 // ---------------------------------------------------------------- ANDAMENTO (grafici e analisi)
 const chiaveSoglie = () => `tav_soglie_${S.me.user_id}`;
 function leggiSoglie() { try { return { ...SOGLIE_BASE, ...JSON.parse(localStorage.getItem(chiaveSoglie()) || '{}') }; } catch { return { ...SOGLIE_BASE }; } }
@@ -1397,6 +1528,7 @@ async function mostra() {
       case 'io': return await vistaIo();
       case 'sport': return await vistaSport();
       case 'andamento': return await vistaAndamento();
+      case 'prodotto': return await vistaProdotto(param);
       case 'famiglia': return await vistaFamiglia();
       case 'guida': return vistaGuida();
       case 'ricette': return await vistaRicette(param);
