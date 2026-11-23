@@ -3,6 +3,7 @@
 // progressi personali, sport e "Chiedi a Claude" (solo alimentazione, spesa e benessere).
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, VERSIONE, DATA_VERSIONE } from './config.js';
+import { analizza, lettura, graficoLinee, graficoSettimane, media7, SOGLIE_BASE, fmt, segno, etichetta } from './andamento.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
 const app = document.getElementById('app');
@@ -988,7 +989,7 @@ async function vistaIo() {
       ${cartaValore(p, 'viscerale', 'Grasso viscerale', '', true, 'Sotto 10 va bene')}
     </div>
     ${letturaComposizione(p)}
-    <p class="azioni"><button class="btn" id="pesati">Registra peso e misure</button><a class="btn secondario" href="#/sport">Sport e attività</a></p>
+    <p class="azioni"><button class="btn" id="pesati">Registra peso e misure</button><a class="btn zucca" href="#/andamento">Grafici e analisi</a><a class="btn secondario" href="#/sport">Sport e attività</a></p>
     ${p.filter((x) => x.peso_kg).length >= 2 ? `<h2>Andamento del peso</h2><div class="blocco">${graficoPeso(p.filter((x) => x.peso_kg), me.obiettivo_kg)}</div>` : ''}
     ${p.length ? `<h2>Ultime misure</h2><ul class="lista-spesa">${p.slice(-8).reverse().map((x) => `<li><span class="nome" data-pesata="${x.id}" role="button" tabindex="0"><b>${maiuscola(dataConMese(x.giorno))}</b><small>${[x.peso_kg && `${num(x.peso_kg)} kg`, x.grasso_pct && `grasso ${num(x.grasso_pct)}%`, x.muscoli_kg && `muscoli ${num(x.muscoli_kg, 2)} kg`, x.viscerale && `viscerale ${num(x.viscerale)}`, x.acqua_pct && `acqua ${num(x.acqua_pct)}%`].filter(Boolean).join(' · ')}</small></span></li>`).join('')}</ul>` : ''}
 
@@ -1124,11 +1125,121 @@ function attivaGrafico() {
       const p = punti.reduce((a, b) => (Math.abs(b.x - sx) < Math.abs(a.x - sx) ? b : a));
       mir.setAttribute('x1', p.x); mir.setAttribute('x2', p.x); mir.setAttribute('visibility', 'visible');
       tip.style.display = 'block'; tip.style.left = `${(p.x / L) * r.width}px`; tip.style.top = `${(p.y / Number(g.dataset.h)) * r.height}px`;
-      tip.innerHTML = `<b>${p.v} kg</b> · ${p.g}`;
+      tip.innerHTML = p.t || `<b>${p.v} kg</b> · ${p.g}`;
     };
     const esci = () => { tip.style.display = 'none'; mir.setAttribute('visibility', 'hidden'); };
     svg.addEventListener('pointermove', muovi); svg.addEventListener('pointerdown', muovi); svg.addEventListener('pointerleave', esci);
   });
+}
+
+// ---------------------------------------------------------------- ANDAMENTO (grafici e analisi)
+const chiaveSoglie = () => `tav_soglie_${S.me.user_id}`;
+function leggiSoglie() { try { return { ...SOGLIE_BASE, ...JSON.parse(localStorage.getItem(chiaveSoglie()) || '{}') }; } catch { return { ...SOGLIE_BASE }; } }
+function salvaSoglie(s) { try { localStorage.setItem(chiaveSoglie(), JSON.stringify(s)); } catch {} }
+
+async function vistaAndamento() {
+  const { data: pesate, error } = await sb.from('tav_pesate').select('*').eq('user_id', S.me.user_id).order('giorno').order('created_at');
+  if (error) throw error;
+  const p = [...new Map((pesate || []).map((x) => [x.giorno, x])).values()].filter((x) => x.peso_kg != null);
+  const me = S.me, ob = me.obiettivo_kg ? Number(me.obiettivo_kg) : null;
+  const soglie = leggiSoglie();
+  const a = analizza(p, ob, me.altezza_cm, soglie);
+  if (!a) {
+    pagina('io', `${testata('Grafici e analisi', 'Come sta andando', { indietro: '#/io' })}
+      <div class="blocco verde"><p style="margin:0">Servono almeno due pesate per vedere grafici e analisi. Registra il peso ogni mattina, a digiuno.</p></div>${FIRMA}`);
+    return;
+  }
+  const m7 = a.m7.map((v, i) => ({ giorno: a.pesi[i].giorno, v }));
+  const giornalieri = a.pesi.map((x) => ({ giorno: x.giorno, v: Number(x.peso_kg) }));
+  const proiezione = a.previsione ? [{ giorno: a.ultima.giorno, v: a.tendenzaOra }, { giorno: a.previsione.giorno, v: ob }] : [];
+  const comp = a.pesi.filter((x) => x.grasso_pct != null && x.muscoli_kg != null);
+  const c0 = comp[0];
+  const grassoKg = comp.map((x) => ({ giorno: x.giorno, v: x.peso_kg * x.grasso_pct / 100 - c0.peso_kg * c0.grasso_pct / 100 }));
+  const muscoliD = comp.map((x) => ({ giorno: x.giorno, v: x.muscoli_kg - c0.muscoli_kg }));
+  const pesoD = comp.map((x) => ({ giorno: x.giorno, v: x.peso_kg - c0.peso_kg }));
+  const grassoPct = a.pesi.filter((x) => x.grasso_pct != null);
+  const grassoPctM7 = media7(grassoPct, 'grasso_pct').map((v, i) => ({ giorno: grassoPct[i].giorno, v }));
+  const visc = a.pesi.filter((x) => x.viscerale != null).map((x) => ({ giorno: x.giorno, v: Number(x.viscerale) }));
+  const kpi = (titolo, valore, unita, sotto, classe = '') => `<div class="blocco ${classe}"><p class="tenue piccolo" style="margin:0">${titolo}</p><p class="numero">${valore}${unita ? `<small>${unita}</small>` : ''}</p><p class="tenue piccolo" style="margin:0">${sotto}</p></div>`;
+  const cp = a.composizione;
+
+  pagina('io', `
+    ${testata('Grafici e analisi', 'Come sta andando', { indietro: '#/io' })}
+    ${a.allarmi.length
+      ? `<div class="blocco allarme" role="alert"><h3>Attenzione</h3><ul>${a.allarmi.map((x) => `<li>${esc(x.testo)}</li>`).join('')}</ul></div>`
+      : `<div class="blocco verde semaforo-ok"><p style="margin:0"><b>Tutto nei limiti.</b> Nessuna soglia superata.</p></div>`}
+    <div class="due quattro">
+      ${kpi('Peso medio 7 giorni', fmt(a.mediaOra), 'kg', `oggi ${fmt(a.ultima.peso_kg)} kg`)}
+      ${kpi('Ritmo (2 settimane)', segno(a.ritmo), 'kg/sett', -a.ritmo > soglie.ritmoMax ? 'troppo veloce' : -a.ritmo >= 0.5 ? 'nella fascia giusta' : 'lento', -a.ritmo > soglie.ritmoMax ? 'zucca' : '')}
+      ${kpi('Dall\'inizio', segno(a.persi), 'kg', `dal ${etichetta(a.prima.giorno)}${cp ? ` · grasso ${segno(cp.dG)} kg` : ''}`)}
+      ${ob ? kpi(`Obiettivo ${fmt(ob)} kg`, a.tendenzaOra <= ob ? 'Fatto' : a.previsione ? etichetta(a.previsione.giorno) : `${fmt(a.tendenzaOra - ob)}`, a.tendenzaOra <= ob || a.previsione ? '' : 'kg', a.tendenzaOra <= ob ? 'ora mantieni' : a.previsione ? `previsto, fra ${a.previsione.giorni} giorni` : 'mancano') : kpi('Obiettivo', '–', '', 'impostalo in Io › Profilo')}
+    </div>
+
+    <h2>Peso e tendenza</h2>
+    <div class="blocco">
+      ${graficoLinee({ titolo: 'Peso giornaliero, media di 7 giorni e previsione', finoA: a.previsione?.giorno, riferimento: ob ? { v: ob, testo: `obiettivo ${fmt(ob)} kg` } : null, serie: [
+        { valori: giornalieri, colore: '#9FC5A9', spessore: 1.5, punti: '#9FC5A9', raggio: 4.5, nome: 'pesata' },
+        { valori: m7, colore: '#2F7A4D', spessore: 4, nome: 'media 7 gg', dec: 2 },
+        ...(proiezione.length ? [{ valori: proiezione, colore: '#2F7A4D', spessore: 2.5, tratteggio: '3 7', tooltip: false }] : []),
+      ] })}
+      <p class="legenda"><span class="l-punti"></span>pesata del giorno <span class="l-linea"></span>media di 7 giorni ${proiezione.length ? '<span class="l-tratto"></span>previsione' : ''}</p>
+    </div>
+
+    <h2>Cosa sta succedendo</h2>
+    <div class="blocco verde lettura">${lettura(a, ob).map((f) => `<p>${esc(f)}</p>`).join('')}</div>
+
+    ${comp.length >= 2 ? `<h2>Grasso o muscolo?</h2>
+    <div class="blocco">
+      ${graficoLinee({ titolo: 'Variazione di peso, grasso e massa muscolare dall\'inizio', etichettaY: (v, passo) => (v > 0 ? '+' : '') + fmt(v, passo < 1 ? 1 : 0), serie: [
+        { valori: pesoD, colore: '#17332A', spessore: 2, tratteggio: '5 5', nome: 'peso' },
+        { valori: grassoKg, colore: '#9B2D5C', nome: 'grasso' },
+        { valori: muscoliD, colore: '#2C6E91', nome: 'muscoli' },
+      ] })}
+      <p class="legenda"><span class="l-linea" style="background:#9B2D5C"></span>grasso (kg) <span class="l-linea" style="background:#2C6E91"></span>massa muscolare (kg) <span class="l-tratto" style="border-color:#17332A"></span>peso</p>
+      <p class="tenue piccolo" style="margin:6px 0 0">Variazione in kg rispetto al ${etichetta(c0.giorno)}. La linea rossa deve scendere più di quella blu.</p>
+    </div>` : ''}
+
+    ${a.settimane.filter((s) => s.diff != null).length ? `<h2>Settimana per settimana</h2>
+    <div class="blocco">${graficoSettimane(a.settimane)}
+      <p class="tenue piccolo" style="margin:6px 0 0">Differenza del peso medio di ogni settimana rispetto alla precedente. Verde = sceso.</p></div>` : ''}
+
+    <div class="due">
+      ${grassoPct.length >= 2 ? `<div><h2>Grasso %</h2><div class="blocco">${graficoLinee({ alto: 260, unita: '%', titolo: 'Grasso corporeo in percentuale', serie: [
+        { valori: grassoPct.map((x) => ({ giorno: x.giorno, v: Number(x.grasso_pct) })), colore: '#E7B9CC', spessore: 1.5, punti: '#E7B9CC', raggio: 4, nome: 'misura' },
+        { valori: grassoPctM7, colore: '#9B2D5C', nome: 'media 7 gg' }] })}</div></div>` : ''}
+      ${visc.length >= 2 ? `<div><h2>Grasso viscerale</h2><div class="blocco">${graficoLinee({ alto: 260, unita: '', dec: 0, titolo: 'Grasso viscerale', riferimento: soglie.visceraleMax ? { v: soglie.visceraleMax, testo: `soglia ${soglie.visceraleMax}` } : null, serie: [
+        { valori: visc, colore: '#C2410C', punti: '#C2410C', raggio: 5, nome: 'viscerale' }] })}
+        <p class="tenue piccolo" style="margin:6px 0 0">È il grasso attorno agli organi, quello della pancia. Sotto 10 va bene.</p></div></div>` : ''}
+    </div>
+
+    <h2>Soglie di allarme</h2>
+    <div class="blocco">
+      <p class="piccolo" style="margin-top:0">Quando un valore supera una soglia, in cima a questa pagina compare l'avviso.</p>
+      <ul class="piccolo soglie-elenco">
+        <li>Ritmo massimo di discesa: <b>${soglie.ritmoMax ? fmt(soglie.ritmoMax) + ' kg a settimana' : 'spento'}</b></li>
+        <li>Risalita della media dal punto più basso: <b>${soglie.risalitaMax ? fmt(soglie.risalitaMax) + ' kg' : 'spento'}</b></li>
+        <li>Massa muscolare minima: <b>${soglie.muscoliMin ? fmt(soglie.muscoliMin) + ' kg' : 'spento'}</b></li>
+        <li>Grasso viscerale massimo: <b>${soglie.visceraleMax || 'spento'}</b></li>
+      </ul>
+      <button class="btn secondario piccolo" id="soglie">Cambia le soglie</button>
+    </div>
+    ${FIRMA}`);
+  attivaGrafico();
+  document.getElementById('soglie').onclick = async () => {
+    const v = (x) => (x == null ? '' : x);
+    const r = await finestra(`
+      <h2>Soglie di allarme</h2>
+      <p class="tenue piccolo">Lascia vuoto per spegnere un allarme. Valgono su questo telefono o computer.</p>
+      <label class="campo">Ritmo massimo di discesa (kg a settimana)<input type="number" name="ritmoMax" value="${v(soglie.ritmoMax)}" min="0.2" max="3" step="0.1" inputmode="decimal"></label>
+      <label class="campo">Risalita massima della media (kg)<input type="number" name="risalitaMax" value="${v(soglie.risalitaMax)}" min="0.2" max="5" step="0.1" inputmode="decimal"></label>
+      <label class="campo">Massa muscolare minima (kg)<input type="number" name="muscoliMin" value="${v(soglie.muscoliMin)}" min="20" max="120" step="0.1" inputmode="decimal"></label>
+      <label class="campo">Grasso viscerale massimo<input type="number" name="visceraleMax" value="${v(soglie.visceraleMax)}" min="1" max="30" step="1" inputmode="numeric"></label>
+      <div class="azioni"><button class="btn secondario" value="annulla" formnovalidate>Annulla</button><button class="btn" value="salva">Salva</button></div>`);
+    if (!r) return;
+    const n = (x) => (x === '' || x == null ? null : Number(String(x).replace(',', '.')));
+    salvaSoglie({ ritmoMax: n(r.ritmoMax), risalitaMax: n(r.risalitaMax), muscoliMin: n(r.muscoliMin), visceraleMax: n(r.visceraleMax) });
+    avviso('Soglie salvate'); vistaAndamento();
+  };
 }
 
 // ---------------------------------------------------------------- SPORT
@@ -1285,6 +1396,7 @@ async function mostra() {
       case 'chiedi': return await vistaChiedi(param);
       case 'io': return await vistaIo();
       case 'sport': return await vistaSport();
+      case 'andamento': return await vistaAndamento();
       case 'famiglia': return await vistaFamiglia();
       case 'guida': return vistaGuida();
       case 'ricette': return await vistaRicette(param);

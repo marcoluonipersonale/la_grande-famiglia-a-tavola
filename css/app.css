@@ -320,3 +320,17 @@ dialog .elimina { margin-right: auto; color: var(--rischio); border-color: #F1C9
 .dosi span { background: var(--carta); border: 1px solid var(--linea); border-radius: 8px; padding: 2px 7px; }
 .dosi b { color: var(--inchiostro); font-weight: 700; }
 tr.fatto .dosi { display: none; }
+
+/* ---------- grafici e analisi ---------- */
+.blocco.allarme { background: #FDECEA; border-color: #F2B8B5; border-left: 6px solid var(--rischio); }
+.blocco.allarme h3 { color: var(--rischio); margin: 0 0 6px; }
+.blocco.allarme ul { margin: 0; padding-left: 20px; }
+.blocco.allarme li { margin: 4px 0; }
+.lettura p { margin: 0 0 8px; }
+.lettura p:last-child { margin-bottom: 0; }
+.legenda { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 0 0; font-size: 14px; color: var(--inchiostro-2); }
+.legenda span { display: inline-block; flex: none; }
+.legenda .l-punti { width: 10px; height: 10px; border-radius: 50%; background: #9FC5A9; }
+.legenda .l-linea { width: 22px; height: 4px; border-radius: 2px; background: var(--basilico); margin-left: 8px; }
+.legenda .l-tratto { width: 22px; border-top: 3px dotted var(--basilico); margin-left: 8px; }
+.soglie-elenco { margin: 0 0 12px; padding-left: 20px; }
