@@ -3,5 +3,5 @@
     <circle cx="60" cy="60" r="46"/>
     <path d="M34 22.05V97.95M86 22.05V97.95M34 60H86M34 22.05L86 97.95M86 22.05L60 60"/>
   </g>
-  <circle cx="60" cy="60" r="10" fill="#ffb547"/>
+  <circle cx="60" cy="60" r="7" fill="#ffb547"/>
 </svg>

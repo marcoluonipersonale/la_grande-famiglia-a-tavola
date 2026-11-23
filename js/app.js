@@ -85,7 +85,7 @@ async function chiama(funzione, corpo) {
 
 // ---------------------------------------------------------------- disegni
 const LOGO = '<img class="logo" src="icons/logo.svg" alt="" width="42" height="42">';
-const SIGILLO = '<svg class="sigillo" viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"><circle cx="60" cy="60" r="46"/><path d="M34 22.05V97.95M86 22.05V97.95M34 60H86M34 22.05L86 97.95M86 22.05L60 60"/></g><circle class="punto" cx="60" cy="60" r="15"/></svg>';
+const SIGILLO = '<svg class="sigillo" viewBox="0 0 120 120" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="9" stroke-linecap="round"><circle cx="60" cy="60" r="46"/><path d="M34 22.05V97.95M86 22.05V97.95M34 60H86M34 22.05L86 97.95M86 22.05L60 60"/></g><circle class="punto" cx="60" cy="60" r="7"/></svg>';
 const FIRMA = `<footer class="firma">${SIGILLO}<span>Ideata e realizzata da <b>Marco Luoni</b><br><span class="piccolo">La Grande Famiglia a Tavola ${VERSIONE} · ${DATA_VERSIONE}</span></span></footer>`;
 const ICONE = {
   oggi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle class="piatto" cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="4.5"/></svg>',
