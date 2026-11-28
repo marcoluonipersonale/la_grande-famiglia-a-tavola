@@ -357,3 +357,10 @@ dialog.scanner { width: min(560px, calc(100vw - 16px)); background: #000; }
 .scanner-stato { color: #fff; text-align: center; margin: 12px 16px; }
 .scanner .azioni { justify-content: center; }
 .scanner .btn.secondario { background: #fff; color: var(--inchiostro); border-color: #fff; }
+/* ---------- "Lo voglio" ---------- */
+.lo-voglio { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linea); }
+.piano-prodotto { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linea); }
+.piano-prodotto h3 { font: 800 17px var(--display); margin: 14px 0 8px; color: var(--basilico-scuro); }
+.condimenti { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.condimenti li { padding: 10px 12px; background: var(--carta); border: 1px solid var(--linea); border-radius: 12px; line-height: 1.4; }
+.spunta-riga { display: flex; gap: 8px; align-items: center; font-size: 15px; margin-bottom: 14px; }

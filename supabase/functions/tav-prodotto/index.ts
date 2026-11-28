@@ -34,6 +34,24 @@ Rispondi SOLO con un oggetto JSON valido, senza testo prima o dopo e senza blocc
  "pro": ["max 3 punti brevi"], "contro": ["max 3 punti brevi"],
  "alternativa": "testo o null"}`;
 
+const MOMENTI: Record<string, string> = { colazione: 'colazione', spuntino_mattina: 'spuntino di metà mattina', pranzo: 'pranzo', spuntino_pomeriggio: 'merenda', cena: 'cena', dopo_cena: 'dopo cena' };
+
+const REGOLE_PIANO = `Sei il nutrizionista e cuoco pratico del sito di famiglia "La Grande Famiglia a Tavola". Parli italiano semplice, tono amichevole, mai colpevolizzante.
+La persona ha controllato un prodotto e ha deciso di mangiarlo. Tu le dici QUANTO mangiarne e COME prepararlo, per UNA persona (lei), con dosi precise e misurabili anche senza bilancia (pezzi, cucchiai, cucchiaini, fette).
+Regole:
+- Porzione realistica per il suo obiettivo e per il pasto indicato; se è la cena libera o una giornata più ricca puoi essere un po' più generoso, ma resta concreto.
+- Olio sempre in cucchiai (1 cucchiaio = 10 g), grana in cucchiaini rasi, frutta secca a pezzi. Rispetta le preferenze della persona.
+- "cottura": passaggi brevi e pratici, uno per riga (massimo 6). Se il prodotto non si cucina (es. biscotti, yogurt vegetale), scrivi come e quando consumarlo.
+- "condimenti": da 1 a 3 modi di condirlo, dal più leggero al più ricco, ognuno con dose precisa e calorie in più.
+- "abbinamento": cosa mettere accanto per un pasto completo e saziante (verdura, proteine), con dose.
+- "nel_menu": come si inserisce nel pasto previsto dal menu (lo sostituisce, ne sostituisce una parte, si aggiunge).
+- "kcal_totali": calorie del prodotto alla porzione indicata più il condimento più leggero proposto.
+Rispondi SOLO con un oggetto JSON valido, senza testo prima o dopo e senza blocchi di codice:
+{"porzione_g": n, "porzione_testo": "es. 150 g, circa metà confezione", "kcal_porzione": n,
+ "cottura": ["passo 1", "passo 2"],
+ "condimenti": [{"nome": "es. in brodo", "dose": "es. 300 ml di brodo, 1 cucchiaino di grana", "kcal": n, "nota": "breve"}],
+ "abbinamento": "testo", "nel_menu": "testo", "kcal_totali": n, "consiglio": "una frase"}`;
+
 function leggiJson(grezzo: string): any {
   try { return JSON.parse(grezzo.slice(grezzo.indexOf('{'), grezzo.lastIndexOf('}') + 1)); } catch { return null; }
 }
@@ -93,6 +111,7 @@ Deno.serve(async (req) => {
 
   let corpo: any;
   try { corpo = await req.json(); } catch { return json({ errore: 'Richiesta non valida' }, 400); }
+  if (corpo.azione === 'piano') return await piano(admin, uid, corpo);
   const codice = String(corpo.codice || '').replace(/\D/g, '');
   const foto = typeof corpo.foto === 'string' ? corpo.foto : '';
   if (!codice && !foto) return json({ errore: 'Inquadra un codice a barre o fotografa l\'etichetta' }, 400);
@@ -158,3 +177,63 @@ Deno.serve(async (req) => {
   if (e2) { console.error(e2); return json({ errore: 'Non riesco a salvare, riprova.' }, 500); }
   return json({ prodotto: riga });
 });
+
+// ---------------------------------------------------------------- "Lo voglio": quanto mangiarne e come cucinarlo
+async function piano(admin: any, uid: string, corpo: any) {
+  const id = String(corpo.id || '');
+  const giorno = String(corpo.giorno || '');
+  const momento = String(corpo.momento || '');
+  const nota = String(corpo.nota || '').trim().slice(0, 300);
+  const segna = corpo.segna !== false;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(giorno) || !MOMENTI[momento]) return json({ errore: 'Giorno o pasto non valido' }, 400);
+  const { data: prod } = await admin.from('tav_prodotti').select('*').eq('id', id).eq('user_id', uid).maybeSingle();
+  if (!prod) return json({ errore: 'Prodotto non trovato' }, 404);
+  const { data: me } = await admin.from('tav_membri').select('nome, famiglia_id, altezza_cm, anno_nascita, obiettivo_kg, kcal_giorno, preferenze').eq('user_id', uid).maybeSingle();
+  if (!me) return json({ errore: 'Prima entra in una famiglia' }, 403);
+  const chiave = Deno.env.get('ANTHROPIC_API_KEY');
+  if (!chiave) return json({ errore: 'non_attivo' }, 503);
+
+  const [{ data: pasti }, { data: varie }] = await Promise.all([
+    admin.from('tav_pasti').select('id, momento, testo').eq('famiglia_id', me.famiglia_id).eq('giorno', giorno),
+    admin.from('tav_variazioni').select('momento, testo').eq('user_id', uid).eq('giorno', giorno),
+  ]);
+  const previsto = (pasti || []).find((p: any) => p.momento === momento);
+  const a = prod.analisi || {};
+  const eta = me.anno_nascita ? new Date().getFullYear() - me.anno_nascita : null;
+  const contesto = [
+    `Persona: ${me.nome}${eta ? `, ${eta} anni` : ''}${me.altezza_cm ? `, ${me.altezza_cm} cm` : ''}${me.obiettivo_kg ? `, obiettivo ${me.obiettivo_kg} kg` : ''}${me.kcal_giorno ? `, circa ${me.kcal_giorno} kcal al giorno` : ''}.`,
+    me.preferenze ? `Preferenze: ${me.preferenze}` : '',
+    `Prodotto: ${prod.nome}${a.marca ? ` (${a.marca})` : ''}${a.quantita ? `, confezione ${a.quantita}` : ''}. Valori per 100 g: ${JSON.stringify(a.per100 || {})}. Voto ${prod.punteggio}/10: ${a.verdetto || ''}`,
+    `Quando lo mangia: ${MOMENTI[momento]} del ${giorno}. Nel menu per quel pasto c'era: ${previsto?.testo || 'niente'}.`,
+    (pasti || []).length ? `Il resto del menu di quel giorno: ${(pasti || []).filter((p: any) => p.momento !== momento).map((p: any) => `${MOMENTI[p.momento]}: ${p.testo}`).join(' | ')}` : '',
+    (varie || []).length ? `Variazioni già segnate quel giorno: ${(varie || []).map((v: any) => `${MOMENTI[v.momento]}: ${v.testo}`).join('; ')}` : '',
+    nota ? `Nota della persona: ${nota}` : '',
+  ].filter(Boolean).join('\n');
+
+  let p: any = null;
+  try {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': chiave, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', max_tokens: 1500, system: `${REGOLE_PIANO}\n\nCONTESTO:\n${contesto}`, messages: [{ role: 'user', content: 'Lo voglio mangiare: dimmi quanto e come.' }] }),
+    });
+    if (r.ok) { const out = await r.json(); p = leggiJson((out.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n')); }
+    else console.error(await r.text());
+  } catch (e) { console.error(e); }
+  if (!p) return json({ errore: 'Claude non risponde in questo momento, riprova tra poco.' }, 502);
+  p.giorno = giorno; p.momento = momento; p.nota = nota || null;
+  p.cottura = Array.isArray(p.cottura) ? p.cottura.slice(0, 8) : [];
+  p.condimenti = Array.isArray(p.condimenti) ? p.condimenti.slice(0, 3) : [];
+
+  if (segna) {
+    const leggero = p.condimenti[0];
+    const testo = `${prod.nome}: ${p.porzione_testo || (p.porzione_g ? `${p.porzione_g} g` : 'una porzione')}${leggero ? `, ${leggero.nome}` : ''}`.slice(0, 1000);
+    const { data: v } = await admin.from('tav_variazioni').insert({
+      user_id: uid, famiglia_id: me.famiglia_id, giorno, momento, pasto_id: previsto?.id || null, testo,
+      analisi: { riassunto: testo, kcal_previste: null, kcal_mangiate: numero(p.kcal_totali), differenza: null, bilancia: null, commento: p.consiglio || null, aggiustamenti: [], da_prodotto: prod.id },
+    }).select('id').single();
+    p.variazione_id = v?.id || null;
+  }
+  await admin.from('tav_prodotti').update({ piano: p }).eq('id', prod.id);
+  return json({ piano: p });
+}

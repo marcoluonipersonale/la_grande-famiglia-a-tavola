@@ -1214,11 +1214,12 @@ async function vistaProdotto(param = {}) {
     ${(storia || []).length ? `<h2>Controllati di recente</h2><ul class="lista-spesa">${storia.map((x) => `<li><a class="nome" href="#/prodotto?id=${x.id}" style="text-decoration:none;color:inherit"><b>${esc(x.nome)}</b><small>${dataConMese(ymd(new Date(x.created_at)))}</small></a><span class="voto-mini" style="background:${coloreVoto(x.punteggio)}">${x.punteggio}</span></li>`).join('')}</ul>` : ''}
     ${FIRMA}`);
   const esito = document.getElementById('esito');
+  if (scelto) collegaProdotto(scelto, esito);
   const analizza = async (corpo, attesa) => {
     esito.innerHTML = `<div class="blocco"><p class="tenue" style="margin:0">${attesa}</p></div>`;
     esito.scrollIntoView({ behavior: 'smooth', block: 'start' });
     const r = await chiama('tav-prodotto', corpo);
-    if (r.ok) { history.replaceState(null, '', `#/prodotto?id=${r.dati.prodotto.id}`); esito.innerHTML = schedaProdotto(r.dati.prodotto); return; }
+    if (r.ok) { history.replaceState(null, '', `#/prodotto?id=${r.dati.prodotto.id}`); esito.innerHTML = schedaProdotto(r.dati.prodotto); collegaProdotto(r.dati.prodotto, esito); return; }
     if (r.status === 404 && r.dati.errore === 'non_trovato') {
       esito.innerHTML = `<div class="blocco zucca"><p style="margin-top:0"><b>Questo codice non è nell'archivio dei prodotti.</b> Fotografa la tabella dei valori nutrizionali e lo valuto dall'etichetta.</p><label class="btn" style="cursor:pointer">Fotografa l'etichetta<input type="file" accept="image/*" capture="environment" hidden data-foto-codice="${esc(corpo.codice)}"></label></div>`;
       esito.querySelector('[data-foto-codice]').onchange = (e) => daFoto(e.target, corpo.codice);
@@ -1259,8 +1260,49 @@ function schedaProdotto(x) {
     <table class="tavola valori"><thead><tr><th></th><th>100 g</th>${a.porzione_g ? `<th>porzione</th>` : ''}</tr></thead><tbody>
       ${riga('Grassi', 'grassi', 'g')}${riga('di cui saturi', 'saturi', 'g')}${riga('Carboidrati', 'carboidrati', 'g')}${riga('di cui zuccheri', 'zuccheri', 'g')}${riga('Fibre', 'fibre', 'g')}${riga('Proteine', 'proteine', 'g')}${riga('Sale', 'sale', 'g', 2)}
     </tbody></table>
+    <div id="piano-prodotto">${x.piano ? schedaPiano(x.piano) : `<div class="lo-voglio"><button class="btn" data-lo-voglio>Lo voglio: quanto e come?</button><p class="tenue piccolo" style="margin:6px 0 0">Ti dico quanto mangiarne e come cucinarlo, e lo segno nel menu.</p></div>`}</div>
     <p class="tenue piccolo" style="margin:8px 0 0">${a.fonte === 'foto' ? 'Valori letti dalla foto dell\'etichetta.' : 'Valori da Open Food Facts' + (a.fonte === 'codice+foto' ? ' e dalla foto.' : '.')}${a.nutriscore ? ` Nutri-Score ${esc(String(a.nutriscore).toUpperCase())}.` : ''} Il voto è una stima per il tuo obiettivo, non un parere medico.</p>
   </section>`;
+}
+
+function schedaPiano(pp) {
+  const quando = pp.giorno ? `${pp.giorno === oggi() ? 'Oggi' : maiuscola(dataMedia(pp.giorno))}, ${(NOME_MOMENTO[pp.momento] || '').toLowerCase()}` : '';
+  return `<div class="piano-prodotto">
+    <p class="tenue piccolo" style="margin:0">${esc(quando)}${pp.variazione_id ? ' · segnato nel menu' : ''}</p>
+    <h3 style="margin:4px 0 6px">Quanto: ${esc(pp.porzione_testo || (pp.porzione_g ? `${num(pp.porzione_g, 0)} g` : 'una porzione'))}</h3>
+    ${pp.kcal_totali != null ? `<p style="margin:0 0 8px">Circa <b>${num(pp.kcal_totali, 0)} kcal</b> con il condimento più leggero${pp.kcal_porzione != null ? ` (solo il prodotto: ${num(pp.kcal_porzione, 0)} kcal)` : ''}.</p>` : ''}
+    ${(pp.cottura || []).length ? `<h3>Come si prepara</h3><ol class="ricetta-passi">${pp.cottura.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>` : ''}
+    ${(pp.condimenti || []).length ? `<h3>Come condirlo</h3><ul class="condimenti">${pp.condimenti.map((c, i) => `<li><b>${i + 1}. ${esc(c.nome || '')}</b>${c.kcal != null ? ` <span class="tenue">· +${num(c.kcal, 0)} kcal</span>` : ''}<br>${esc(c.dose || '')}${c.nota ? `<br><small class="tenue">${esc(c.nota)}</small>` : ''}</li>`).join('')}</ul>` : ''}
+    ${pp.abbinamento ? `<p><b>Accanto:</b> ${esc(pp.abbinamento)}</p>` : ''}
+    ${pp.nel_menu ? `<p><b>Nel menu:</b> ${esc(pp.nel_menu)}</p>` : ''}
+    ${pp.consiglio ? `<div class="blocco verde" style="margin-top:10px">${esc(pp.consiglio)}</div>` : ''}
+    <p style="margin:10px 0 0"><button class="link-btn piccolo" data-lo-voglio>Rifai per un altro pasto</button></p>
+  </div>`;
+}
+function collegaProdotto(x, contenitore) {
+  contenitore.querySelectorAll('[data-lo-voglio]').forEach((b) => b.onclick = async () => {
+    const g = oggi(), ora = new Date().getHours();
+    const momentoDef = ora < 10 ? 'colazione' : ora < 12 ? 'spuntino_mattina' : ora < 15 ? 'pranzo' : ora < 18 ? 'spuntino_pomeriggio' : ora < 22 ? 'cena' : 'dopo_cena';
+    const giorni = [g, piuGiorni(g, 1), piuGiorni(g, 2)];
+    const r = await finestra(`
+      <h2>Quando lo mangi?</h2>
+      <div class="riga-campi">
+        <label class="campo">Giorno<select name="giorno">${giorni.map((d, i) => `<option value="${d}">${i === 0 ? 'Oggi' : i === 1 ? 'Domani' : maiuscola(dataMedia(d))}</option>`).join('')}</select></label>
+        <label class="campo">Pasto<select name="momento">${MOMENTI.map(([k, t]) => `<option value="${k}"${k === momentoDef ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      </div>
+      <label class="campo">Una nota <small>facoltativa: per esempio "stasera serata libera", "lo cucino per tutti"</small><input type="text" name="nota" maxlength="300"></label>
+      <label class="spunta-riga"><input type="checkbox" name="segna" checked> Segnalo nel menu di quel pasto, così i conti tornano</label>
+      <div class="azioni"><button class="btn secondario" value="annulla" formnovalidate>Annulla</button><button class="btn" value="ok">Dimmi quanto e come</button></div>`);
+    if (!r) return;
+    const box = contenitore.querySelector('#piano-prodotto');
+    box.innerHTML = '<div class="blocco"><p class="tenue" style="margin:0">Claude sta preparando dosi e cottura…</p></div>';
+    const res = await chiama('tav-prodotto', { azione: 'piano', id: x.id, giorno: r.giorno, momento: r.momento, nota: r.nota || '', segna: r.segna === 'on' });
+    if (!res.ok) { box.innerHTML = `<div class="blocco zucca"><p style="margin:0">${esc(res.dati.errore === 'non_attivo' ? 'Chiedi a Claude non è attivo.' : res.dati.errore || 'Qualcosa non va, riprova.')}</p></div>`; return; }
+    x.piano = res.dati.piano;
+    box.innerHTML = schedaPiano(x.piano);
+    collegaProdotto(x, contenitore);
+    box.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
 }
 
 // ---------------------------------------------------------------- ANDAMENTO (grafici e analisi)
