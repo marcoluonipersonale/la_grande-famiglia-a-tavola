@@ -223,6 +223,8 @@ async function vistaOggi() {
   await caricaRicette();
   const g = oggi(), domani = piuGiorni(g, 1);
   await caricaVariazioni(piuGiorni(g, -1), domani);
+  await caricaFuori();
+  const fuoriOggi = fuoriIl(g), fuoriProssimo = S.fuori.find((f) => f.dal > g && f.dal <= piuGiorni(g, 7));
   const [{ data: pasti }, { data: manca }, { data: pesate }] = await Promise.all([
     sb.from('tav_pasti').select('*').in('giorno', [g, domani]),
     sb.from('tav_spesa').select('*').eq('stato', 'da_comprare').lte('serve_il', piuGiorni(g, 2)).order('serve_il'),
@@ -245,6 +247,7 @@ async function vistaOggi() {
 
   pagina('oggi', `
     ${testata(maiuscola(dataLunga(g)), `Ciao ${esc(S.me.nome)} · versione ${VERSIONE}`)}
+    ${fuoriOggi ? `<div class="blocco fuori-casa"><b>Oggi sei fuori casa</b> (fino a ${dataMedia(fuoriOggi.al)}). Niente menu da seguire: scegli piatti semplici, una sola portata ricca per pasto, verdura e acqua. Al rientro si riparte.</div>` : fuoriProssimo ? `<div class="blocco fuori-casa">Sarai fuori casa da ${dataMedia(fuoriProssimo.dal)} a ${dataMedia(fuoriProssimo.al)}.</div>` : ''}
     ${cena ? `<section class="stasera${cena.fatto ? ' fatto' : ''}">
         <p class="quando">${quando}</p>
         <p class="piatto-grande">${esc(piatto)}</p>
@@ -261,7 +264,7 @@ async function vistaOggi() {
     ${mancaOggi.length ? `<div class="blocco zucca" style="margin-top:14px"><b>Per oggi manca ancora:</b> ${mancaOggi.map((m) => esc(m.nome)).join(', ')}. <a href="#/spesa">Apri la spesa</a></div>` : ''}
     <h2>La giornata</h2>
     ${diOggi.length ? tabellaGiorno(diOggi, true) : `<div class="blocco vuoto-stato"><p>Nessun pasto in programma per oggi.</p><a class="btn" href="#/settimana">Apri la settimana</a></div>`}
-    <p class="variazione-link"><button class="btn vuoto piccolo" id="variazione">${ICONE.matita}Hai mangiato qualcosa di diverso? Scrivilo</button> <a class="btn vuoto piccolo" href="#/prodotto">${ICONE.codice}Controlla un prodotto</a></p>
+    <p class="variazione-link"><button class="btn vuoto piccolo" id="variazione">${ICONE.matita}Hai mangiato qualcosa di diverso? Scrivilo</button> <a class="btn vuoto piccolo" href="#/prodotto">${ICONE.codice}Controlla un prodotto</a> <button class="btn vuoto piccolo" id="fuori">Sono fuori casa</button></p>
     <h2>Domani</h2>
     <div class="blocco">
       ${cenaDomani ? `<p style="margin:0 0 6px"><b>Cena:</b> ${esc(cenaDomani.testo)}</p>` : '<p class="tenue">Il menu di domani è ancora vuoto.</p>'}
@@ -283,6 +286,7 @@ async function vistaOggi() {
   });
   const bp = document.getElementById('pesati'); if (bp) bp.onclick = () => nuovaPesata(vistaOggi);
   document.getElementById('variazione').onclick = () => nuovaVariazione({}, vistaOggi);
+  document.getElementById('fuori').onclick = () => gestisciFuori(vistaOggi);
 }
 function variazione(d, dopo) {
   if (!d) return `<p class="variazione tenue">stabile ${dopo}</p>`;
@@ -374,6 +378,7 @@ async function modificaPasto(p) {
 async function vistaSettimana() {
   await caricaRicette();
   { const l = S.lunedi || lunediDi(oggi()); await caricaVariazioni(piuGiorni(l, -7), piuGiorni(l, 13)); }
+  await caricaFuori();
   // la domenica il menu che conta è quello della settimana che parte domani
   if (!S.lunedi) S.lunedi = daYmd(oggi()).getDay() === 0 ? piuGiorni(oggi(), 1) : lunediDi(oggi());
   const lun = S.lunedi, dom = piuGiorni(lun, 6);
@@ -393,7 +398,7 @@ async function vistaSettimana() {
       <button class="btn piccolo secondario" id="nuovo">Aggiungi un pasto</button></div>
     ${vuota ? `<div class="blocco vuoto-stato"><h3>Questa settimana è ancora da scrivere</h3><p>Parti dalla settimana tipo del piano o copia quella precedente, poi cambia quello che vuoi.</p>
         <div class="azioni" style="justify-content:center"><button class="btn" id="tipo">Carica la settimana tipo</button><button class="btn secondario" id="copia">Copia la settimana precedente</button></div></div>`
-    : giorni.map((g) => `<section class="giorno"><div class="giorno-testa${g === oggi() ? ' oggi' : ''}"><h3>${maiuscola(dataMedia(g))}</h3><button class="link-btn piccolo" data-aggiungi="${g}">Aggiungi</button></div>
+    : giorni.map((g) => `<section class="giorno"><div class="giorno-testa${g === oggi() ? ' oggi' : ''}"><h3>${maiuscola(dataMedia(g))}${fuoriIl(g) ? ' <span class="tag-fuori">fuori casa</span>' : ''}</h3><button class="link-btn piccolo" data-aggiungi="${g}">Aggiungi</button></div>
         ${tabellaGiorno((pasti || []).filter((p) => p.giorno === g), S.spuntini, g)}</section>`).join('')}
     ${vuota ? '' : '<p class="tenue piccolo" style="text-align:center">Tocca un piatto per cambiarlo. La spunta segna che è stato mangiato.</p>'}
     ${FIRMA}`);
@@ -786,6 +791,40 @@ async function nuovaVariazione({ giorno = null, momento = null, previsto = '' } 
       if (error) { b.disabled = false; return errore(error); }
       x.applicato = true; b.outerHTML = '<span class="stato-ingr preso">Applicato al menu</span>';
     }); } });
+  ridisegna();
+}
+
+// ---------------------------------------------------------------- FUORI CASA (giorni in cui non si segue il menu)
+async function caricaFuori() {
+  const { data } = await sb.from('tav_fuori').select('*').gte('al', piuGiorni(oggi(), -30)).order('dal');
+  S.fuori = data || [];
+  return S.fuori;
+}
+const fuoriIl = (g) => (S.fuori || []).find((f) => f.dal <= g && f.al >= g);
+async function gestisciFuori(ridisegna) {
+  const g = oggi();
+  const futuri = (S.fuori || []).filter((f) => f.al >= g);
+  const r = await finestra(`
+    <h2>Sono fuori casa</h2>
+    <p class="aiuto" style="margin-top:0">Segna i giorni in cui mangi fuori e non puoi seguire il menu. Non devi scrivere cosa mangi: ne terrò conto io quando leggo le pesate.</p>
+    <div class="riga-campi">
+      <label class="campo">Dal<input type="date" name="dal" value="${piuGiorni(g, 1)}" required></label>
+      <label class="campo">Al<input type="date" name="al" value="${piuGiorni(g, 3)}" required></label>
+    </div>
+    <label class="campo">Nota <small>facoltativa: per esempio "trasferta, pranzi e cene al ristorante"</small><input type="text" name="nota" maxlength="300"></label>
+    ${futuri.length ? `<p class="tenue piccolo" style="margin:0 0 6px">Già segnati:</p><ul class="lista-fuori">${futuri.map((f) => `<li>${dataMedia(f.dal)} – ${dataMedia(f.al)}${f.nota ? ` · ${esc(f.nota)}` : ''} <button type="button" class="link-btn piccolo" data-togli-fuori="${f.id}">togli</button></li>`).join('')}</ul>` : ''}
+    <div class="azioni"><button class="btn secondario" value="annulla" formnovalidate>Annulla</button><button class="btn" value="ok">Segna</button></div>`,
+    { onApri: (d) => d.querySelectorAll('[data-togli-fuori]').forEach((b) => b.onclick = async () => {
+      const { error } = await sb.from('tav_fuori').delete().eq('id', b.dataset.togliFuori);
+      if (error) return errore(error);
+      b.closest('li').remove(); await caricaFuori();
+    }) });
+  if (!r) { ridisegna(); return; }
+  if (r.al < r.dal) return errore({ message: 'La data di fine è prima di quella di inizio' });
+  const { error } = await sb.from('tav_fuori').insert({ famiglia_id: S.me.famiglia_id, dal: r.dal, al: r.al, nota: r.nota.trim() || null });
+  if (error) return errore(error);
+  await caricaFuori();
+  avviso('Segnato: buon viaggio!');
   ridisegna();
 }
 
@@ -1311,6 +1350,7 @@ function leggiSoglie() { try { return { ...SOGLIE_BASE, ...JSON.parse(localStora
 function salvaSoglie(s) { try { localStorage.setItem(chiaveSoglie(), JSON.stringify(s)); } catch {} }
 
 async function vistaAndamento() {
+  await caricaFuori();
   const { data: pesate, error } = await sb.from('tav_pesate').select('*').eq('user_id', S.me.user_id).order('giorno').order('created_at');
   if (error) throw error;
   const p = [...new Map((pesate || []).map((x) => [x.giorno, x])).values()].filter((x) => x.peso_kg != null);
@@ -1360,6 +1400,7 @@ async function vistaAndamento() {
 
     <h2>Cosa sta succedendo</h2>
     <div class="blocco verde lettura">${lettura(a, ob).map((f) => `<p>${esc(f)}</p>`).join('')}</div>
+    ${(S.fuori || []).filter((f) => f.dal <= oggi() && f.al >= piuGiorni(oggi(), -14)).map((f) => `<div class="blocco fuori-casa">Dal ${dataMedia(f.dal)} al ${dataMedia(f.al)} eri fuori casa: le pesate di quei giorni e dei 2–3 successivi possono essere più alte per sale e acqua. Guarda la media dei giorni dopo il rientro.</div>`).join('')}
 
     ${comp.length >= 2 ? `<h2>Grasso o muscolo?</h2>
     <div class="blocco">

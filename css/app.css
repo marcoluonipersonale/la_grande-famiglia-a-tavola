@@ -364,3 +364,7 @@ dialog.scanner { width: min(560px, calc(100vw - 16px)); background: #000; }
 .condimenti { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 .condimenti li { padding: 10px 12px; background: var(--carta); border: 1px solid var(--linea); border-radius: 12px; line-height: 1.4; }
 .spunta-riga { display: flex; gap: 8px; align-items: center; font-size: 15px; margin-bottom: 14px; }
+/* ---------- fuori casa ---------- */
+.fuori-casa { border-left: 4px solid var(--zucca); margin-top: 12px; }
+.tag-fuori { font: 700 12px var(--display); color: #8a4b00; background: #FDEBD3; border-radius: 99px; padding: 2px 8px; vertical-align: middle; margin-left: 6px; }
+.lista-fuori { margin: 0 0 12px; padding-left: 18px; font-size: 15px; }

@@ -58,6 +58,8 @@ Deno.serve(async (req) => {
 
   const domani = new Date(oggi + 'T12:00:00Z'); domani.setUTCDate(domani.getUTCDate() + 1);
   const treGiorniFa = new Date(oggi + 'T12:00:00Z'); treGiorniFa.setUTCDate(treGiorniFa.getUTCDate() - 3);
+  const daTre = new Date(oggi + 'T12:00:00Z'); daTre.setUTCDate(daTre.getUTCDate() - 21);
+  const { data: fuori } = await admin.from('tav_fuori').select('dal, al, nota').eq('user_id', uid).gte('al', daTre.toISOString().slice(0, 10)).order('dal');
   const { data: variazioni } = await admin.from('tav_variazioni').select('giorno, momento, testo, analisi').eq('user_id', uid).gte('giorno', treGiorniFa.toISOString().slice(0, 10)).order('giorno');
   const [{ data: pasti }, { data: pesate }, { data: att }, { data: storia }] = await Promise.all([
     admin.from('tav_pasti').select('giorno, momento, testo').eq('famiglia_id', me.famiglia_id).gte('giorno', oggi).lte('giorno', domani.toISOString().slice(0, 10)),
@@ -72,6 +74,7 @@ Deno.serve(async (req) => {
     me.preferenze ? `Preferenze e cose da evitare: ${me.preferenze}` : '',
     pesate?.length ? `Ultime pesate: ${pesate.map((p) => `${p.giorno} ${p.peso_kg ?? '?'} kg${p.grasso_pct ? `, grasso ${p.grasso_pct}%` : ''}${p.muscoli_kg ? `, muscoli ${p.muscoli_kg} kg` : ''}${p.viscerale ? `, viscerale ${p.viscerale}` : ''}${p.acqua_pct ? `, acqua ${p.acqua_pct}%` : ''}`).join('; ')}` : '',
     att?.length ? `Ultime attività: ${att.map((a) => `${a.giorno} ${a.tipo}${a.durata_min ? ` ${a.durata_min} min` : ''}${a.km ? ` ${a.km} km` : ''}${a.kcal ? ` ${a.kcal} kcal` : ''}`).join('; ')}` : '',
+    fuori?.length ? `Giorni fuori casa (non segue il menu e non sa dire cosa mangia; le pesate di quei giorni e dei 2-3 successivi possono essere alte per sale e acqua): ${fuori.map((f) => `dal ${f.dal} al ${f.al}${f.nota ? ` (${f.nota})` : ''}`).join('; ')}` : '',
     variazioni?.length ? `Cose mangiate fuori menu negli ultimi giorni: ${variazioni.map((v) => `${v.giorno} ${MOMENTI[v.momento]}: ${v.testo}${v.analisi?.kcal_mangiate ? ` (circa ${v.analisi.kcal_mangiate} kcal)` : ''}`).join('; ')}` : '',
     pasti?.length ? `Menu di famiglia oggi e domani: ${pasti.map((p) => `${p.giorno} ${MOMENTI[p.momento]}: ${p.testo}`).join('; ')}` : '',
   ].filter(Boolean).join('\n');

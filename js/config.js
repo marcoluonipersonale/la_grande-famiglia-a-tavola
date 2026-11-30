@@ -2,5 +2,5 @@
 // La chiave pubblicabile è fatta per stare nel browser: i dati sono protetti dalle regole sul database.
 export const SUPABASE_URL = 'https://ayxkkhonseeemfsbhspy.supabase.co';
 export const SUPABASE_KEY = 'sb_publishable_UQupr9rfBYNsgDHasSZpmg_xVlKa17F';
-export const VERSIONE = '2.4';
-export const DATA_VERSIONE = '28 novembre 2026';
+export const VERSIONE = '2.5';
+export const DATA_VERSIONE = '30 novembre 2026';
