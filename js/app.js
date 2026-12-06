@@ -3,6 +3,7 @@
 // progressi personali, sport e "Chiedi a Claude" (solo alimentazione, spesa e benessere).
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, VERSIONE, DATA_VERSIONE } from './config.js';
+import { ESERCIZI, LIVELLI, livelloDaSessioni, schedaEsercizio, avviaGuidato, minutiStimati, TIPO_ALLENAMENTO, RISCALDAMENTO, ALLUNGAMENTO } from './allenamento.js';
 import { analizza, lettura, graficoLinee, graficoSettimane, media7, SOGLIE_BASE, fmt, segno, etichetta } from './andamento.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -28,7 +29,7 @@ const ORDINE_MOMENTO = Object.fromEntries(MOMENTI.map(([k], i) => [k, i]));
 const SPUNTINI = new Set(['spuntino_mattina', 'spuntino_pomeriggio', 'dopo_cena']);
 const REPARTI = ['Verdura', 'Frutta', 'Carne e pesce', 'Salumi', 'Pane e colazione', 'Dispensa', 'Spuntini', 'Frigo e altro', 'Casa', 'Altro'];
 const COLORI = ['#2F7A4D', '#F39A2E', '#9B2D5C', '#2C6E91', '#7A5BA6', '#C2410C'];
-const TIPI_SPORT = ['Bici / e-bike', 'Camminata', 'Corsa', 'Palestra', 'Nuoto', 'Calcetto', 'Yoga e stretching', 'Altro'];
+const TIPI_SPORT = ['Allenamento in casa', 'Bici / e-bike', 'Camminata', 'Corsa', 'Palestra', 'Nuoto', 'Calcetto', 'Yoga e stretching', 'Altro'];
 
 const pad = (n) => String(n).padStart(2, '0');
 const ymd = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -275,7 +276,7 @@ async function vistaOggi() {
     <div class="due">
       <div class="blocco">${ultima ? `<p class="tenue piccolo" style="margin:0">Ultimo peso, ${dataBreve(ultima.giorno)}</p><p class="numero">${num(ultima.peso_kg)}<small>kg</small></p>${prima && ultima.peso_kg && prima.peso_kg ? variazione(ultima.peso_kg - prima.peso_kg, 'dalla volta prima') : ''}` : '<p class="tenue" style="margin:0 0 8px">Non hai ancora registrato il peso.</p>'}
         ${pesataOggi ? '' : '<p style="margin:10px 0 0"><button class="btn piccolo secondario" id="pesati">Registra il peso di oggi</button></p>'}</div>
-      <div class="blocco verde"><h3 style="margin-top:0">Hai fatto sport?</h3><p class="piccolo">Segnalo e scopri quanto puoi mangiare in più stasera.</p><a class="btn piccolo" href="#/sport">Registra l'attività</a></div>
+      <div class="blocco verde"><h3 style="margin-top:0">Hai 12 minuti?</h3><p class="piccolo">Allenamento in casa con sedia e muro, guidato passo per passo. Oppure segna la bici e scopri quanto puoi mangiare in più stasera.</p><a class="btn piccolo" href="#/sport">Vai allo sport</a></div>
     </div>
     ${FIRMA}`);
   collegaTabella(vistaOggi);
@@ -1459,7 +1460,15 @@ async function vistaAndamento() {
 // ---------------------------------------------------------------- SPORT
 async function vistaSport() {
   const { data: att } = await sb.from('tav_attivita').select('*').eq('user_id', S.me.user_id).order('giorno', { ascending: false }).limit(30);
+  const { count: fatte } = await sb.from('tav_attivita').select('id', { count: 'exact', head: true }).eq('user_id', S.me.user_id).eq('tipo', TIPO_ALLENAMENTO);
   const a = att || [];
+  let scelto = 'auto';
+  try { scelto = localStorage.getItem('tav-livello') || 'auto'; } catch (_) { /* niente */ }
+  const auto = livelloDaSessioni(fatte || 0);
+  const liv = scelto === 'auto' ? auto : (LIVELLI.find((l) => String(l.n) === scelto) || auto);
+  const prossimo = LIVELLI.find((l) => l.n === auto.n + 1);
+  const casaSett = a.filter((x) => x.tipo === TIPO_ALLENAMENTO && x.giorno >= lunediDi(oggi())).length;
+  const pallini = [0, 1, 2].map((i) => `<span class="pallino${i < casaSett ? ' pieno' : ''}"></span>`).join('');
   const lun = lunediDi(oggi());
   const sett = a.filter((x) => x.giorno >= lun);
   const tot = (k) => sett.reduce((s, x) => s + (Number(x[k]) || 0), 0);
@@ -1470,6 +1479,27 @@ async function vistaSport() {
     ${extra ? `<section class="stasera"><p class="quando">Oggi hai bruciato circa ${ultima.kcal} kcal</p><p class="piatto-grande">Stasera puoi mangiare circa ${extra} kcal in più</p>
       <p class="resto">È la metà di quello che hai bruciato: recuperi le energie senza azzerare il deficit. Vuol dire una porzione più grande di pasta o riso e un buon secondo con le proteine.</p>
       <div class="azioni"><a class="btn" href="#/chiedi?q=${encodeURIComponent(`Oggi ho fatto ${ultima.tipo}${ultima.km ? ` per ${ultima.km} km` : ''}${ultima.durata_min ? ` in ${ultima.durata_min} minuti` : ''}, circa ${ultima.kcal} kcal. Cosa mangio stasera?`)}">Chiedi cosa mangiare</a></div></section>` : ''}
+    <section class="blocco allenamento-testa">
+      <p class="tenue piccolo" style="margin:0">Allenamento in casa · sedia e muro</p>
+      <h2 style="margin:4px 0 6px">${esc(liv.nome)}</h2>
+      <p class="piccolo" style="margin:0 0 10px">${liv.giri} giri dei 5 esercizi · pausa ${liv.pausa} s tra un esercizio e l'altro · ${liv.riposo} s tra i giri · circa <b>${minutiStimati(liv)} minuti</b> con riscaldamento e allungamento.</p>
+      <p class="settimana-pallini">${pallini}<span class="piccolo">${casaSett >= 3 ? 'Obiettivo della settimana raggiunto!' : `${casaSett} di 3 questa settimana`}</span></p>
+      <div class="azioni"><button class="btn" id="g-inizia">Inizia l'allenamento</button><button class="btn secondario" id="g-corto">Ho solo ${minutiStimati(liv, true)} minuti</button></div>
+      <label class="campo" style="margin-top:10px">Livello<select id="g-livello"><option value="auto"${scelto === 'auto' ? ' selected' : ''}>Automatico (ora ${auto.n})</option>${LIVELLI.map((l) => `<option value="${l.n}"${scelto === String(l.n) ? ' selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label>
+      <p class="piccolo tenue" style="margin:6px 0 0">Allenamenti fatti: <b>${fatte || 0}</b>.${prossimo ? ` Mancano ${prossimo.da - (fatte || 0)} allenamenti al livello ${prossimo.n}.` : ' Sei al livello più alto: per progredire scendi più lento.'}</p>
+    </section>
+    <h2>I 5 esercizi</h2>
+    <p class="piccolo tenue">In verde la posizione di partenza, tratteggiata in arancio quella di arrivo. Usa una sedia stabile, senza ruote, appoggiata al muro.</p>
+    ${ESERCIZI.map((e, i) => schedaEsercizio(e, i, liv, esc)).join('')}
+    <div class="blocco verde"><h3>Il programma</h3>
+      <ul style="padding-left:20px;margin:0">
+        <li><b>Quando:</b> 3 volte a settimana, per esempio lunedì, mercoledì e venerdì, anche al mattino prima della doccia. Lascia un giorno di riposo in mezzo.</li>
+        <li><b>Ogni volta:</b> ${RISCALDAMENTO.secondi} s di riscaldamento, poi i giri, poi ${ALLUNGAMENTO.secondi} s di allungamento. L'app ti guida col conto alla rovescia e vibra quando cambi.</li>
+        <li><b>Il ciclo:</b> ${LIVELLI.map((l) => `livello ${l.n} ${l.quando} (${l.giri} giri)`).join(', ')}. Il livello sale da solo dopo 6 e 12 allenamenti.</li>
+        <li><b>Se è troppo facile</b> prima del cambio livello: scendi più lento. <b>Se è troppo difficile:</b> fai meno ripetizioni ma tieni la tecnica.</li>
+        <li><b>Fermati</b> se senti dolore alle articolazioni, al petto o ti gira la testa: un po' di bruciore ai muscoli è normale, il dolore no.</li>
+        <li><b>Proteine:</b> nei giorni di allenamento cerca di avere una buona fonte di proteine nel pasto dopo.</li>
+      </ul></div>
     <h2>Questa settimana</h2>
     <div class="due" style="grid-template-columns:repeat(3,1fr)">
       <div class="blocco"><p class="tenue piccolo" style="margin:0">Attività</p><p class="numero">${sett.length}</p></div>
@@ -1512,6 +1542,21 @@ async function vistaSport() {
     if (!(await conferma('Eliminare questa attività?', 'Elimina'))) return;
     await sb.from('tav_attivita').delete().eq('id', b.dataset.via); vistaSport();
   });
+  document.getElementById('g-livello').onchange = (e) => {
+    try { localStorage.setItem('tav-livello', e.target.value); } catch (_) { /* niente */ }
+    vistaSport();
+  };
+  const guida = async (corta) => {
+    const esito = await avviaGuidato(liv, esc, { corta });
+    if (!esito) return;
+    const nota = `${esito.completo ? 'Completo' : 'Interrotto'} · livello ${liv.n} · ${esito.giri} ${esito.giri === 1 ? 'giro' : 'giri'}`;
+    const { error } = await sb.from('tav_attivita').insert({ user_id: S.me.user_id, tipo: TIPO_ALLENAMENTO, giorno: oggi(), durata_min: esito.minuti, km: null, kcal: Math.round(esito.minuti * 5), note: nota });
+    if (error) return errore(error);
+    avviso(esito.completo ? 'Bravo! Allenamento salvato' : 'Allenamento salvato');
+    vistaSport();
+  };
+  document.getElementById('g-inizia').onclick = () => guida(false);
+  document.getElementById('g-corto').onclick = () => guida(true);
 }
 
 // ---------------------------------------------------------------- FAMIGLIA
@@ -1583,7 +1628,7 @@ function vistaGuida() {
       <ul>
         <li>Registra peso, grasso, massa muscolare, grasso viscerale e acqua copiandoli dalla bilancia Renpho. Il sito ti dice se stai perdendo grasso o muscolo. Conta l'andamento del mese, non la singola pesata.</li>
         <li>Nel profilo metti altezza, obiettivo, calorie e cosa eviti: Claude ne tiene conto.</li>
-        <li>In "Sport e attività" registri giri in bici, camminate e allenamenti. Se segni le calorie, il sito ti dice quanto puoi mangiare in più la sera.</li>
+        <li>In "Sport e attività" trovi l'allenamento in casa guidato (sedia e muro, circa 13 minuti, 3 volte a settimana) e registri giri in bici e camminate. Se segni le calorie, il sito ti dice quanto puoi mangiare in più la sera.</li>
       </ul>
       <h2>Privacy</h2>
       <ul>

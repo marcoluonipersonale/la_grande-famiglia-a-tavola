@@ -10,7 +10,8 @@ Web app da telefono (si installa sulla schermata Home), in JavaScript senza buil
 - **Spesa**: lista divisa in *uscite* (giri al supermercato). Ogni cosa ha un "serve per il" e finisce nell'ultima uscita utile; "arriva tardi" se è nell'uscita sbagliata. Viste per uscita, per reparto e "in casa".
 - **Chiedi**: Claude risponde solo su alimentazione, spesa e benessere (unica parte a pagamento).
 - **Io**: peso, grasso, giro vita, grafico, profilo e preferenze, promemoria nel calendario, condivisione dei progressi.
-- **Sport**, **Famiglia** (codice invito, WhatsApp), **Guida** (anche privacy).
+- **Sport**: allenamento in casa con sedia e muro (5 esercizi disegnati, 3 livelli che salgono da soli dopo 6 e 12 allenamenti, modalità guidata con conto alla rovescia, riscaldamento e allungamento, salvataggio automatico), più bici e altre attività.
+- **Famiglia** (codice invito, WhatsApp), **Guida** (anche privacy).
 
 ## Dati
 Progetto Supabase `nosplash` (stesso di NoSplash), tabelle con prefisso `tav_`, separate e protette da regole di accesso. Vedi `supabase/schema.sql`.
