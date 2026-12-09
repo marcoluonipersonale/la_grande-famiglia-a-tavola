@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': chiave, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', max_tokens: 1600, system: `${REGOLE}\n\nCONTESTO:\n${contesto}`, messages: [{ role: 'user', content: `Ecco cosa ho mangiato invece: ${testo}` }] }),
+    body: JSON.stringify({ model: Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', max_tokens: 4000, system: `${REGOLE}\n\nCONTESTO:\n${contesto}`, messages: [{ role: 'user', content: `Ecco cosa ho mangiato invece: ${testo}` }] }),
   });
   if (!r.ok) { console.error(await r.text()); return json({ errore: 'Claude non risponde in questo momento, riprova tra poco.' }, 502); }
   const out = await r.json();

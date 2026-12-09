@@ -146,7 +146,7 @@ Deno.serve(async (req) => {
       const r = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
         headers: { 'x-api-key': chiave, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-        body: JSON.stringify({ model: Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', max_tokens: 1200, system: `${REGOLE}\n\nCONTESTO:\n${contesto}`, messages: [{ role: 'user', content: contenuto }] }),
+        body: JSON.stringify({ model: Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', max_tokens: 4000, system: `${REGOLE}\n\nCONTESTO:\n${contesto}`, messages: [{ role: 'user', content: contenuto }] }),
       });
       if (r.ok) {
         const out = await r.json();
@@ -215,7 +215,7 @@ async function piano(admin: any, uid: string, corpo: any) {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'x-api-key': chiave, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', max_tokens: 1500, system: `${REGOLE_PIANO}\n\nCONTESTO:\n${contesto}`, messages: [{ role: 'user', content: 'Lo voglio mangiare: dimmi quanto e come.' }] }),
+      body: JSON.stringify({ model: Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', max_tokens: 4000, system: `${REGOLE_PIANO}\n\nCONTESTO:\n${contesto}`, messages: [{ role: 'user', content: 'Lo voglio mangiare: dimmi quanto e come.' }] }),
     });
     if (r.ok) { const out = await r.json(); p = leggiJson((out.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n')); }
     else console.error(await r.text());

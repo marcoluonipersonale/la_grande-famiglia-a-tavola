@@ -79,18 +79,36 @@ Deno.serve(async (req) => {
     pasti?.length ? `Menu di famiglia oggi e domani: ${pasti.map((p) => `${p.giorno} ${MOMENTI[p.momento]}: ${p.testo}`).join('; ')}` : '',
   ].filter(Boolean).join('\n');
 
-  const messaggi = (storia || []).reverse().map((s) => ({ role: s.ruolo, content: s.testo }));
+  // Salta le risposte vuote rimaste in archivio e unisce i turni consecutivi dello stesso ruolo.
+  const messaggi: { role: string; content: string }[] = [];
+  for (const s of (storia || []).reverse()) {
+    const t = (s.testo || '').trim();
+    if (!t) continue;
+    const ultimo = messaggi[messaggi.length - 1];
+    if (ultimo && ultimo.role === s.ruolo) ultimo.content += '\n\n' + t; else messaggi.push({ role: s.ruolo, content: t });
+  }
   while (messaggi.length && messaggi[0].role !== 'user') messaggi.shift();
+  if (messaggi.length && messaggi[messaggi.length - 1].role === 'user') messaggi.pop();
   messaggi.push({ role: 'user', content: domanda });
 
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: { 'x-api-key': chiave, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', max_tokens: 900, system: `${REGOLE}\n\nCONTESTO:\n${contesto}`, messages: messaggi }),
-  });
-  if (!r.ok) { const t = await r.text(); console.error(t); return json({ errore: 'Claude non risponde in questo momento, riprova tra poco.' }, 502); }
-  const out = await r.json();
-  const risposta = (out.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n').trim();
+  // Il modello può usare parte dei token per "pensare": con un tetto basso la risposta usciva tagliata o vuota.
+  const chiedi = async (tetto: number) => {
+    const r = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST',
+      headers: { 'x-api-key': chiave, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+      body: JSON.stringify({ model: Deno.env.get('ANTHROPIC_MODEL') || 'claude-sonnet-5-5', max_tokens: tetto, system: `${REGOLE}\n\nCONTESTO:\n${contesto}`, messages: messaggi }),
+    });
+    if (!r.ok) { console.error(await r.text()); return null; }
+    const out = await r.json();
+    const testo = (out.content || []).filter((c: any) => c.type === 'text').map((c: any) => c.text).join('\n').trim();
+    console.log('tav-chiedi', JSON.stringify({ stop: out.stop_reason, tipi: (out.content || []).map((c: any) => c.type), usage: out.usage, lunghezza: testo.length }));
+    return { testo, stop: out.stop_reason };
+  };
+  let esito = await chiedi(4000);
+  if (esito && (!esito.testo || esito.stop === 'max_tokens')) esito = await chiedi(8000);
+  if (!esito) return json({ errore: 'Claude non risponde in questo momento, riprova tra poco.' }, 502);
+  if (!esito.testo) return json({ errore: 'Non sono riuscito a rispondere, riprova tra poco.' }, 502);
+  const risposta = esito.testo;
   const ora = Date.now();
   await admin.from('tav_chat').insert([
     { user_id: uid, ruolo: 'user', testo: domanda, created_at: new Date(ora).toISOString() },
