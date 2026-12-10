@@ -222,6 +222,8 @@ function vistaUnisciti() {
 // ---------------------------------------------------------------- OGGI
 async function vistaOggi() {
   await caricaRicette();
+  const rv = ricettaVia();
+  const linkVia = rv ? ` <a href="#/ricetta?id=${rv.id}">Cosa comprare e mangiare senza fornelli ›</a>` : '';
   const g = oggi(), domani = piuGiorni(g, 1);
   await caricaVariazioni(piuGiorni(g, -1), domani);
   await caricaFuori();
@@ -248,7 +250,7 @@ async function vistaOggi() {
 
   pagina('oggi', `
     ${testata(maiuscola(dataLunga(g)), `Ciao ${esc(S.me.nome)} · versione ${VERSIONE}`)}
-    ${fuoriOggi ? `<div class="blocco fuori-casa"><b>Oggi sei fuori casa</b> (fino a ${dataMedia(fuoriOggi.al)}). Niente menu da seguire: scegli piatti semplici, una sola portata ricca per pasto, verdura e acqua. Al rientro si riparte.</div>` : fuoriProssimo ? `<div class="blocco fuori-casa">Sarai fuori casa da ${dataMedia(fuoriProssimo.dal)} a ${dataMedia(fuoriProssimo.al)}.</div>` : ''}
+    ${fuoriOggi ? `<div class="blocco fuori-casa"><b>Oggi sei fuori casa</b> (fino a ${dataMedia(fuoriOggi.al)}). Niente menu da seguire: scegli piatti semplici, una sola portata ricca per pasto, verdura e acqua. Al rientro si riparte.${linkVia}</div>` : fuoriProssimo ? `<div class="blocco fuori-casa">Sarai fuori casa da ${dataMedia(fuoriProssimo.dal)} a ${dataMedia(fuoriProssimo.al)}.${linkVia}</div>` : ''}
     ${cena ? `<section class="stasera${cena.fatto ? ' fatto' : ''}">
         <p class="quando">${quando}</p>
         <p class="piatto-grande">${esc(piatto)}</p>
@@ -265,7 +267,7 @@ async function vistaOggi() {
     ${mancaOggi.length ? `<div class="blocco zucca" style="margin-top:14px"><b>Per oggi manca ancora:</b> ${mancaOggi.map((m) => esc(m.nome)).join(', ')}. <a href="#/spesa">Apri la spesa</a></div>` : ''}
     <h2>La giornata</h2>
     ${diOggi.length ? tabellaGiorno(diOggi, true) : `<div class="blocco vuoto-stato"><p>Nessun pasto in programma per oggi.</p><a class="btn" href="#/settimana">Apri la settimana</a></div>`}
-    <p class="variazione-link"><button class="btn vuoto piccolo" id="variazione">${ICONE.matita}Hai mangiato qualcosa di diverso? Scrivilo</button> <a class="btn vuoto piccolo" href="#/prodotto">${ICONE.codice}Controlla un prodotto</a> <button class="btn vuoto piccolo" id="fuori">Sono fuori casa</button></p>
+    <p class="variazione-link"><button class="btn vuoto piccolo" id="variazione">${ICONE.matita}Hai mangiato qualcosa di diverso? Scrivilo</button> <a class="btn vuoto piccolo" href="#/prodotto">${ICONE.codice}Controlla un prodotto</a> <button class="btn vuoto piccolo" id="fuori">Sono fuori casa</button>${rv ? ` <a class="btn vuoto piccolo" href="#/ricetta?id=${rv.id}">Cosa comprare quando sono via</a>` : ''}</p>
     <h2>Domani</h2>
     <div class="blocco">
       ${cenaDomani ? `<p style="margin:0 0 6px"><b>Cena:</b> ${esc(cenaDomani.testo)}</p>` : '<p class="tenue">Il menu di domani è ancora vuoto.</p>'}
@@ -801,13 +803,15 @@ async function caricaFuori() {
   S.fuori = data || [];
   return S.fuori;
 }
+// La scheda del ricettario con le cene veloci senza fornelli (riconosciuta dalla parola «quando sono via»)
+const ricettaVia = () => (S.ricette || []).find((r) => (r.parole || []).some((x) => normale(x) === normale('quando sono via')));
 const fuoriIl = (g) => (S.fuori || []).find((f) => f.dal <= g && f.al >= g);
 async function gestisciFuori(ridisegna) {
   const g = oggi();
   const futuri = (S.fuori || []).filter((f) => f.al >= g);
   const r = await finestra(`
     <h2>Sono fuori casa</h2>
-    <p class="aiuto" style="margin-top:0">Segna i giorni in cui mangi fuori e non puoi seguire il menu. Non devi scrivere cosa mangi: ne terrò conto io quando leggo le pesate.</p>
+    <p class="aiuto" style="margin-top:0">Segna i giorni in cui mangi fuori e non puoi seguire il menu. Non devi scrivere cosa mangi: ne terrò conto io quando leggo le pesate.${ricettaVia() ? ` <a href="#/ricetta?id=${ricettaVia().id}">Cosa comprare quando sei via</a>.` : ''}</p>
     <div class="riga-campi">
       <label class="campo">Dal<input type="date" name="dal" value="${piuGiorni(g, 1)}" required></label>
       <label class="campo">Al<input type="date" name="al" value="${piuGiorni(g, 3)}" required></label>
