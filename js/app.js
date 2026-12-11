@@ -1472,7 +1472,7 @@ async function vistaSport() {
   const liv = scelto === 'auto' ? auto : (LIVELLI.find((l) => String(l.n) === scelto) || auto);
   const prossimo = LIVELLI.find((l) => l.n === auto.n + 1);
   const casaSett = a.filter((x) => x.tipo === TIPO_ALLENAMENTO && x.giorno >= lunediDi(oggi())).length;
-  const extra = schedeExtra(esc);
+  const schedeAgg = schedeExtra(esc);
   const pallini = [0, 1, 2].map((i) => `<span class="pallino${i < casaSett ? ' pieno' : ''}"></span>`).join('');
   const lun = lunediDi(oggi());
   const sett = a.filter((x) => x.giorno >= lun);
@@ -1496,12 +1496,12 @@ async function vistaSport() {
     <div class="blocco verde"><h3>Come funziona la guida</h3>
       <p class="piccolo" style="margin:0">Appoggia il telefono dove lo vedi e alza il volume. La voce ti dice cosa fare: «su» e «giù» con il ritmo giusto, conta le ripetizioni, ti avvisa a 10 secondi dalla fine e annuncia l'esercizio dopo. Va avanti da sola e lo schermo resta acceso: non devi toccare niente. Se vuoi fermarti c'è Pausa.</p></div>
     <h2>Riscaldamento</h2>
-    ${extra.riscaldamento}
+    ${schedeAgg.riscaldamento}
     <h2>I 5 esercizi</h2>
     <p class="piccolo tenue">L'omino ti mostra il movimento con il ritmo giusto. Usa una sedia stabile, senza ruote, appoggiata al muro.</p>
     ${ESERCIZI.map((e, i) => schedaEsercizio(e, i, liv, esc)).join('')}
     <h2>Allungamento finale</h2>
-    ${extra.allungamento}
+    ${schedeAgg.allungamento}
     <div class="blocco verde"><h3>Il programma</h3>
       <ul style="padding-left:20px;margin:0">
         <li><b>Quando:</b> 3 volte a settimana, per esempio lunedì, mercoledì e venerdì, anche al mattino prima della doccia. Lascia un giorno di riposo in mezzo.</li>
