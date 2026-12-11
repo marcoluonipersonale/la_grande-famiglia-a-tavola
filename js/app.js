@@ -3,7 +3,7 @@
 // progressi personali, sport e "Chiedi a Claude" (solo alimentazione, spesa e benessere).
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, VERSIONE, DATA_VERSIONE } from './config.js';
-import { ESERCIZI, LIVELLI, livelloDaSessioni, schedaEsercizio, avviaGuidato, minutiStimati, TIPO_ALLENAMENTO, RISCALDAMENTO, ALLUNGAMENTO } from './allenamento.js';
+import { ESERCIZI, LIVELLI, livelloDaSessioni, schedaEsercizio, schedeExtra, animaDisegni, avviaGuidato, minutiStimati, TIPO_ALLENAMENTO, RISCALDAMENTO, ALLUNGAMENTO } from './allenamento.js';
 import { analizza, lettura, graficoLinee, graficoSettimane, media7, SOGLIE_BASE, fmt, segno, etichetta } from './andamento.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: true, autoRefreshToken: true } });
@@ -1472,6 +1472,7 @@ async function vistaSport() {
   const liv = scelto === 'auto' ? auto : (LIVELLI.find((l) => String(l.n) === scelto) || auto);
   const prossimo = LIVELLI.find((l) => l.n === auto.n + 1);
   const casaSett = a.filter((x) => x.tipo === TIPO_ALLENAMENTO && x.giorno >= lunediDi(oggi())).length;
+  const extra = schedeExtra(esc);
   const pallini = [0, 1, 2].map((i) => `<span class="pallino${i < casaSett ? ' pieno' : ''}"></span>`).join('');
   const lun = lunediDi(oggi());
   const sett = a.filter((x) => x.giorno >= lun);
@@ -1492,13 +1493,19 @@ async function vistaSport() {
       <label class="campo" style="margin-top:10px">Livello<select id="g-livello"><option value="auto"${scelto === 'auto' ? ' selected' : ''}>Automatico (ora ${auto.n})</option>${LIVELLI.map((l) => `<option value="${l.n}"${scelto === String(l.n) ? ' selected' : ''}>${esc(l.nome)}</option>`).join('')}</select></label>
       <p class="piccolo tenue" style="margin:6px 0 0">Allenamenti fatti: <b>${fatte || 0}</b>.${prossimo ? ` Mancano ${prossimo.da - (fatte || 0)} allenamenti al livello ${prossimo.n}.` : ' Sei al livello più alto: per progredire scendi più lento.'}</p>
     </section>
+    <div class="blocco verde"><h3>Come funziona la guida</h3>
+      <p class="piccolo" style="margin:0">Appoggia il telefono dove lo vedi e alza il volume. La voce ti dice cosa fare: «su» e «giù» con il ritmo giusto, conta le ripetizioni, ti avvisa a 10 secondi dalla fine e annuncia l'esercizio dopo. Va avanti da sola e lo schermo resta acceso: non devi toccare niente. Se vuoi fermarti c'è Pausa.</p></div>
+    <h2>Riscaldamento</h2>
+    ${extra.riscaldamento}
     <h2>I 5 esercizi</h2>
-    <p class="piccolo tenue">In verde la posizione di partenza, tratteggiata in arancio quella di arrivo. Usa una sedia stabile, senza ruote, appoggiata al muro.</p>
+    <p class="piccolo tenue">L'omino ti mostra il movimento con il ritmo giusto. Usa una sedia stabile, senza ruote, appoggiata al muro.</p>
     ${ESERCIZI.map((e, i) => schedaEsercizio(e, i, liv, esc)).join('')}
+    <h2>Allungamento finale</h2>
+    ${extra.allungamento}
     <div class="blocco verde"><h3>Il programma</h3>
       <ul style="padding-left:20px;margin:0">
         <li><b>Quando:</b> 3 volte a settimana, per esempio lunedì, mercoledì e venerdì, anche al mattino prima della doccia. Lascia un giorno di riposo in mezzo.</li>
-        <li><b>Ogni volta:</b> ${RISCALDAMENTO.secondi} s di riscaldamento, poi i giri, poi ${ALLUNGAMENTO.secondi} s di allungamento. L'app ti guida col conto alla rovescia e vibra quando cambi.</li>
+        <li><b>Ogni volta:</b> ${RISCALDAMENTO.secondi} s di riscaldamento, poi i giri, poi ${ALLUNGAMENTO.secondi} s di allungamento. L'app ti guida a voce, col ritmo, il conteggio e i tempi.</li>
         <li><b>Il ciclo:</b> ${LIVELLI.map((l) => `livello ${l.n} ${l.quando} (${l.giri} giri)`).join(', ')}. Il livello sale da solo dopo 6 e 12 allenamenti.</li>
         <li><b>Se è troppo facile</b> prima del cambio livello: scendi più lento. <b>Se è troppo difficile:</b> fai meno ripetizioni ma tieni la tecnica.</li>
         <li><b>Fermati</b> se senti dolore alle articolazioni, al petto o ti gira la testa: un po' di bruciore ai muscoli è normale, il dolore no.</li>
@@ -1559,6 +1566,7 @@ async function vistaSport() {
     avviso(esito.completo ? 'Bravo! Allenamento salvato' : 'Allenamento salvato');
     vistaSport();
   };
+  animaDisegni(app);
   document.getElementById('g-inizia').onclick = () => guida(false);
   document.getElementById('g-corto').onclick = () => guida(true);
 }
@@ -1632,7 +1640,7 @@ function vistaGuida() {
       <ul>
         <li>Registra peso, grasso, massa muscolare, grasso viscerale e acqua copiandoli dalla bilancia Renpho. Il sito ti dice se stai perdendo grasso o muscolo. Conta l'andamento del mese, non la singola pesata.</li>
         <li>Nel profilo metti altezza, obiettivo, calorie e cosa eviti: Claude ne tiene conto.</li>
-        <li>In "Sport e attività" trovi l'allenamento in casa guidato (sedia e muro, circa 13 minuti, 3 volte a settimana) e registri giri in bici e camminate. Se segni le calorie, il sito ti dice quanto puoi mangiare in più la sera.</li>
+        <li>In "Sport e attività" trovi l'allenamento in casa guidato a voce, con l'omino animato (sedia e muro, circa 15 minuti, 3 volte a settimana) e registri giri in bici e camminate. Se segni le calorie, il sito ti dice quanto puoi mangiare in più la sera.</li>
       </ul>
       <h2>Privacy</h2>
       <ul>
