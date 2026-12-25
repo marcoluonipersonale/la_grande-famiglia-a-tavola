@@ -58,6 +58,7 @@ function errore(e) { console.error(e); avviso(e?.message ? `Qualcosa non va: ${e
 function indovinaReparto(nome) {
   const n = nome.toLowerCase();
   const regole = [
+    ['Dispensa', /salsa di soia|pangrattato/],
     ['Frutta', /mel[ae]|per[ae]\b|banan|mandarin|arance|arancia|uva|frutt|limon|cachi|kiwi|fragol|pesc[he]|albicoc/],
     ['Verdura', /zucc|cavol|broccol|porr|spinac|radicch|finocch|carot|sedan|cetriol|valerian|rucola|insalat|patat|cipoll|aglio|pomodor|zucchin|verdur|minestron|biet|verza|carciof|funghi|melanzan|peperon|lattuga|rosmarin|basilic|prezzemol/],
     ['Carne e pesce', /pollo|tacchino|manzo|vitello|maiale|macinat|arrost|salmon|merluzz|orat|branzin|tonno fresco|gamber|pesce|uova|uovo|spigol/],
@@ -157,6 +158,13 @@ async function caricaMe() {
   S.membri = membri || [];
 }
 
+// Tiene sempre pronte la settimana in corso e la prossima: riempie solo i giorni senza pasti, da oggi in poi.
+async function preparaSettimane() {
+  if (!S.me || S.preparato === oggi()) return;
+  const { error } = await sb.rpc('tav_prepara_settimane');
+  if (error) console.error(error); else S.preparato = oggi();
+}
+
 // ---------------------------------------------------------------- accesso
 function vistaAccesso(modo = 'entra', messaggio = '') {
   const registrati = modo === 'registrati';
@@ -221,6 +229,7 @@ function vistaUnisciti() {
 
 // ---------------------------------------------------------------- OGGI
 async function vistaOggi() {
+  await preparaSettimane();
   await caricaRicette();
   const rv = ricettaVia();
   const linkVia = rv ? ` <a href="#/ricetta?id=${rv.id}">Cosa comprare e mangiare senza fornelli ›</a>` : '';
@@ -379,6 +388,7 @@ async function modificaPasto(p) {
 
 // ---------------------------------------------------------------- SETTIMANA
 async function vistaSettimana() {
+  await preparaSettimane();
   await caricaRicette();
   { const l = S.lunedi || lunediDi(oggi()); await caricaVariazioni(piuGiorni(l, -7), piuGiorni(l, 13)); }
   await caricaFuori();
@@ -391,6 +401,7 @@ async function vistaSettimana() {
   const titoloSett = lun === lunediDi(oggi()) ? 'Questa settimana' : lun === piuGiorni(lunediDi(oggi()), 7) ? 'Settimana prossima' : lun === piuGiorni(lunediDi(oggi()), -7) ? 'Settimana scorsa' : `Settimana del ${daYmd(lun).getDate()} ${MESI[daYmd(lun).getMonth()]}`;
   const giorni = [...Array(7)].map((_, i) => piuGiorni(lun, i));
   const vuota = !pasti?.length;
+  const mancanti = giorni.filter((g) => g >= oggi() && !(pasti || []).some((p) => p.giorno === g));
   pagina('settimana', `
     ${testata('Il menu', 'La settimana di tutti')}
     <div class="navigatore"><button class="icona-btn" id="prec" aria-label="Settimana precedente">${ICONE.indietro}</button>
@@ -400,8 +411,8 @@ async function vistaSettimana() {
       <label class="interruttore"><input type="checkbox" id="spuntini" ${S.spuntini ? 'checked' : ''}> Mostra gli spuntini</label>
       <button class="btn piccolo secondario" id="nuovo">Aggiungi un pasto</button></div>
     ${vuota ? `<div class="blocco vuoto-stato"><h3>Questa settimana è ancora da scrivere</h3><p>Parti dalla settimana tipo del piano o copia quella precedente, poi cambia quello che vuoi.</p>
-        <div class="azioni" style="justify-content:center"><button class="btn" id="tipo">Carica la settimana tipo</button><button class="btn secondario" id="copia">Copia la settimana precedente</button></div></div>`
-    : giorni.map((g) => `<section class="giorno"><div class="giorno-testa${g === oggi() ? ' oggi' : ''}"><h3>${maiuscola(dataMedia(g))}${fuoriIl(g) ? ' <span class="tag-fuori">fuori casa</span>' : ''}</h3><button class="link-btn piccolo" data-aggiungi="${g}">Aggiungi</button></div>
+        <div class="azioni" style="justify-content:center">${mancanti.length ? '<button class="btn" id="tipo">Carica la settimana tipo</button>' : ''}<button class="btn secondario" id="copia">Copia la settimana precedente</button></div></div>`
+    : `${mancanti.length ? `<div class="blocco"><p style="margin:0 0 10px">${mancanti.length === 1 ? 'Un giorno è ancora vuoto' : `${mancanti.length} giorni sono ancora vuoti`}.</p><button class="btn" id="tipo">Riempi i giorni vuoti</button></div>` : ''}` + giorni.map((g) => `<section class="giorno"><div class="giorno-testa${g === oggi() ? ' oggi' : ''}"><h3>${maiuscola(dataMedia(g))}${fuoriIl(g) ? ' <span class="tag-fuori">fuori casa</span>' : ''}</h3><button class="link-btn piccolo" data-aggiungi="${g}">Aggiungi</button></div>
         ${tabellaGiorno((pasti || []).filter((p) => p.giorno === g), S.spuntini, g)}</section>`).join('')}
     ${vuota ? '' : '<p class="tenue piccolo" style="text-align:center">Tocca un piatto per cambiarlo. La spunta segna che è stato mangiato.</p>'}
     ${FIRMA}`);
@@ -414,7 +425,7 @@ async function vistaSettimana() {
     bt.disabled = true;
     const { error: e } = await sb.rpc('tav_carica_piano_base', { p_lunedi: lun });
     if (e) return errore(e);
-    avviso('Settimana tipo caricata'); vistaSettimana();
+    avviso('Menu preparato'); vistaSettimana();
   };
   const bc = document.getElementById('copia');
   if (bc) bc.onclick = async () => {
@@ -436,9 +447,12 @@ async function vistaSettimana() {
 // ---------------------------------------------------------------- SPESA
 // Una lista sola: quello che c'è da comprare. Si spunta quando è nel carrello.
 // In alto si scelgono i giorni (per esempio lunedì e martedì) e la lista mostra solo quello che serve per quei giorni.
-function giorniSpesa() { return [...Array(7)].map((_, i) => piuGiorni(oggi(), i)); }
+function giorniSpesa() { const fine = piuGiorni(lunediDi(oggi()), 13); const g = []; for (let d = oggi(); d <= fine; d = piuGiorni(d, 1)) g.push(d); return g; }
+const settimanaSpesa = (n) => { const l = piuGiorni(lunediDi(oggi()), 7 * n); return giorniSpesa().filter((g) => g >= l && g <= piuGiorni(l, 6)); };
+const stessi = (scelti, giorni) => scelti.size === giorni.length && giorni.every((g) => scelti.has(g));
 
 async function vistaSpesa() {
+  await preparaSettimane();
   const giorni = giorniSpesa();
   const scelti = S.giorniSpesa || (S.giorniSpesa = new Set());
   for (const g of [...scelti]) if (!giorni.includes(g)) scelti.delete(g);
@@ -450,6 +464,8 @@ async function vistaSpesa() {
     ${testata('La spesa', scelti.size ? 'Cosa serve nei giorni scelti' : (daComprare.length ? `${nCose(daComprare.length)} da comprare` : 'Niente da comprare'))}
     <div class="giorni-spesa" role="group" aria-label="Cosa vuoi vedere">
       ${chip('lista', `Lista della spesa${daComprare.length ? ` <small>${daComprare.length}</small>` : ''}`, !scelti.size)}
+      ${chip('sett0', 'Questa settimana', stessi(scelti, settimanaSpesa(0)))}
+      ${chip('sett1', 'Settimana prossima', stessi(scelti, settimanaSpesa(1)))}
       ${giorni.map((g, i) => chip(g, i === 0 ? 'Oggi' : i === 1 ? 'Domani' : maiuscola(dataBreve(g)), scelti.has(g))).join('')}
     </div>
     <p class="variazione-link" style="margin:0 0 14px"><a class="btn vuoto piccolo" href="#/prodotto">${ICONE.codice}Controlla un prodotto: va bene o no?</a></p>`;
@@ -510,7 +526,9 @@ async function vistaSpesa() {
 function collegaChip() {
   app.querySelectorAll('[data-giorno]').forEach((b) => b.onclick = () => {
     const v = b.dataset.giorno, scelti = S.giorniSpesa;
-    if (v === 'lista') scelti.clear(); else if (scelti.has(v)) scelti.delete(v); else scelti.add(v);
+    if (v === 'lista') scelti.clear();
+    else if (v.startsWith('sett')) { const gg = settimanaSpesa(Number(v.slice(4))); const gia = stessi(scelti, gg); scelti.clear(); if (!gia) gg.forEach((g) => scelti.add(g)); }
+    else if (scelti.has(v)) scelti.delete(v); else scelti.add(v);
     S.spuntatiOra = new Set();
     vistaSpesa();
   });
@@ -521,6 +539,7 @@ async function vistaSpesaGiorni(testa, scelti, cose) {
   const { data: pasti } = await sb.from('tav_pasti').select('id, giorno, momento, testo').in('giorno', scelti);
   const ids = (pasti || []).map((p) => p.id);
   const { data: ingr } = ids.length ? await sb.from('tav_ingredienti').select('*').in('pasto_id', ids).order('ordine') : { data: [] };
+  if (scelti.length > 1) return vistaSpesaInsieme(testa, scelti, cose, pasti || [], ingr || []);
   const legato = new Map((cose || []).filter((c) => c.ingrediente_id).map((c) => [c.ingrediente_id, c]));
   const stato = (i) => { const c = legato.get(i.id); return !c ? 'casa' : c.stato === 'da_comprare' ? 'lista' : 'preso'; };
   const bottone = (i) => {
@@ -570,6 +589,69 @@ async function vistaSpesaGiorni(testa, scelti, cose) {
   app.querySelectorAll('[data-pasto]').forEach((b) => b.onclick = async () => {
     const { data: p } = await sb.from('tav_pasti').select('*').eq('id', b.dataset.pasto).single();
     if (await modificaPasto(p)) vistaSpesa();
+  });
+}
+
+// "60 g (nota)" → { n: 60, u: 'g' }; quello che non è un numero resta com'è
+function leggiQuantita(q) {
+  const m = /^\s*(\d+(?:[.,]\d+)?)\s*(g|kg|ml|l|porzion[ei])?\s*(\(.*\))?\s*$/i.exec(q || '');
+  if (!m) return null;
+  let n = Number(m[1].replace(',', '.')); let u = (m[2] || '').toLowerCase();
+  if (u === 'kg') { n *= 1000; u = 'g'; } else if (u === 'l') { n *= 1000; u = 'ml'; } else if (u.startsWith('porzion')) u = 'porzioni';
+  return { n, u };
+}
+function sommaQuantita(lista) {
+  const tot = new Map(); let altro = 0;
+  lista.forEach((q) => { const x = leggiQuantita(q); if (x) tot.set(x.u, (tot.get(x.u) || 0) + x.n); else altro += 1; });
+  const parti = [...tot].map(([u, n]) => (u === 'g' && n >= 1000 ? `${num(n / 1000, 2)} kg` : u === 'ml' && n >= 1000 ? `${num(n / 1000, 2)} l` : u === 'porzioni' && n === 1 ? '1 porzione' : `${num(n)}${u ? ` ${u}` : ''}`));
+  if (altro) parti.push('q.b.');
+  return parti.join(' + ');
+}
+
+// Più giorni insieme: ogni ingrediente una volta sola, con il totale.
+function vistaSpesaInsieme(testa, scelti, cose, pasti, ingr) {
+  const giornoDi = new Map(pasti.map((p) => [p.id, p.giorno]));
+  const gruppi = new Map();
+  ingr.forEach((i) => { const k = i.nome.trim().toLowerCase(); if (!gruppi.has(k)) gruppi.set(k, { nome: i.nome.trim(), voci: [] }); gruppi.get(k).voci.push(i); });
+  const legate = new Map(); (cose || []).forEach((c) => { if (c.ingrediente_id) legate.set(c.ingrediente_id, c); });
+  const lista = [...gruppi.values()].map((g) => {
+    const righe = g.voci.map((i) => legate.get(i.id)).filter(Boolean);
+    return { ...g, totale: sommaQuantita(g.voci.map((i) => i.quantita)), giorni: new Set(g.voci.map((i) => giornoDi.get(i.pasto_id))).size, primo: g.voci.map((i) => giornoDi.get(i.pasto_id)).sort()[0], reparto: indovinaReparto(g.nome), inLista: righe.filter((c) => c.stato === 'da_comprare'), presi: righe.filter((c) => c.stato !== 'da_comprare') };
+  }).sort((a, b) => a.nome.localeCompare(b.nome));
+  const stato = (g) => (g.inLista.length ? 'lista' : g.presi.length ? 'preso' : 'casa');
+  const vuoti = scelti.filter((g) => !pasti.some((p) => p.giorno === g));
+  const quantiInLista = () => lista.filter((g) => g.inLista.length).length;
+  pagina('spesa', `${testa}
+    <p class="aiuto">Tutto quello che serve per ${scelti.length} giorni, con le quantità già sommate. Sono le dosi scritte nel menu, cioè per una persona. Se una cosa non ce l'hai, tocca <b>Manca</b>.</p>
+    ${vuoti.length ? `<p class="tenue piccolo">Senza menu: ${vuoti.map(dataMedia).join(', ')}.</p>` : ''}
+    ${lista.length ? `<ul class="lista-spesa ingredienti">${REPARTI.map((r) => {
+      const suoi = lista.filter((g) => g.reparto === r);
+      return suoi.length ? `<li class="reparto-riga"><span>${r}</span></li>${suoi.map((g) => {
+        const st = stato(g);
+        return `<li><span class="nome"><b>${esc(g.nome)}</b><small>${esc(g.totale)} · ${g.giorni === 1 ? dataMedia(g.primo) : `${g.giorni} giorni`}</small></span>${st === 'preso' ? '<span class="stato-ingr preso">Comprato</span>' : `<button class="manca${st === 'lista' ? ' attivo' : ''}" data-gruppo="${lista.indexOf(g)}" aria-pressed="${st === 'lista'}">${st === 'lista' ? 'In lista' : 'Manca'}</button>`}</li>`;
+      }).join('')}` : '';
+    }).join('')}</ul>` : '<div class="blocco vuoto-stato"><h3>Nessun ingrediente</h3><p>I pasti di questi giorni non hanno ancora gli ingredienti scritti.</p></div>'}
+    <p class="azioni" style="justify-content:center;margin-top:8px"><button class="btn" data-giorno="lista" id="vai-lista">Vai alla lista della spesa${quantiInLista() ? ` (${quantiInLista()} da qui)` : ''}</button></p>
+    ${FIRMA}`);
+  collegaChip();
+  app.querySelectorAll('[data-gruppo]').forEach((b) => b.onclick = async () => {
+    const g = lista[Number(b.dataset.gruppo)];
+    b.disabled = true;
+    if (g.inLista.length) {
+      const { error } = await sb.from('tav_spesa').delete().in('id', g.inLista.map((c) => c.id));
+      if (error) { b.disabled = false; return errore(error); }
+      g.inLista = [];
+    } else {
+      const prima = g.voci.find((i) => giornoDi.get(i.pasto_id) === g.primo);
+      const { data, error } = await sb.from('tav_spesa').insert({ famiglia_id: S.me.famiglia_id, created_by: S.me.user_id, nome: g.nome, quantita: g.totale || null, reparto: g.reparto, serve_il: g.primo, ingrediente_id: prima.id }).select().single();
+      if (error) { b.disabled = false; return errore(error); }
+      g.inLista = [data];
+    }
+    b.disabled = false;
+    const si = g.inLista.length > 0;
+    b.classList.toggle('attivo', si); b.textContent = si ? 'In lista' : 'Manca'; b.setAttribute('aria-pressed', si);
+    const n = quantiInLista();
+    document.getElementById('vai-lista').textContent = `Vai alla lista della spesa${n ? ` (${n} da qui)` : ''}`;
   });
 }
 
@@ -1615,11 +1697,12 @@ function vistaGuida() {
       <ul>
         <li>Ogni giorno è una tabella: colazione, spuntini, pranzo, cena e dopo cena. Gli spuntini si possono nascondere.</li>
         <li>Tocca un piatto per cambiarlo, spostarlo di giorno o eliminarlo. La spunta segna che è stato mangiato.</li>
-        <li>Settimana vuota? "Carica la settimana tipo" mette il menu del piano, "Copia la settimana precedente" ripete l'ultima.</li>
+        <li>Questa settimana e la prossima si preparano da sole: l'app riempie i giorni vuoti con il menu del piano e non tocca quelli già scritti.</li>
+        <li>Per andare più avanti, apri la settimana e tocca "Carica la settimana tipo".</li>
       </ul>
       <h2>Spesa</h2>
       <div class="passo"><b class="n">1</b><p><b>Lista della spesa</b>: quello che c'è da comprare, diviso per reparto. Al supermercato spunta quello che metti nel carrello.</p></div>
-      <div class="passo"><b class="n">2</b><p><b>Un giorno</b> (Oggi, Domani, Mar 27…): vedi gli ingredienti dei pasti di quel giorno. Se una cosa non ce l'hai, tocca <b>Manca</b> e finisce nella lista. Puoi scegliere più giorni insieme.</p></div>
+      <div class="passo"><b class="n">2</b><p><b>Un giorno</b> (Oggi, Domani, Mar 27…): vedi gli ingredienti dei pasti di quel giorno. Se una cosa non ce l'hai, tocca <b>Manca</b> e finisce nella lista. Con <b>Questa settimana</b>, <b>Settimana prossima</b> o più giorni insieme, ogni ingrediente compare una volta sola con il totale.</p></div>
       <div class="passo"><b class="n">3</b><p>In fondo alla lista, "Già comprato" tiene quello che hai in casa: quando una cosa finisce, toccala e torna in lista.</p></div>
       <div class="passo"><b class="n">4</b><p>Gli ingredienti di un pasto si cambiano dal menu: tocca il piatto e scrivili uno per riga, con la quantità.</p></div>
       <h2>Promemoria sul telefono</h2>

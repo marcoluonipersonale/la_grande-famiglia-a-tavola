@@ -79,7 +79,8 @@ create table public.tav_chat (               -- conversazioni con Claude (scritt
 -- tav_pesate / tav_attivita: lettura se proprie o di un familiare che condivide (tav_puo_vedere), scrittura solo proprie.
 -- tav_chat: lettura e cancellazione solo proprie; scrittura solo dal server.
 -- Funzioni: tav_mia_famiglia(), tav_puo_vedere(uuid), tav_unisciti(codice, nome), tav_nuovo_token_calendario(),
---           tav_carica_piano_base(lunedi) = settimana tipo del piano.
+--           tav_carica_piano_base(lunedi) = riempie i giorni vuoti da oggi in poi con tav_piano_base (testi + ingredienti),
+--           tav_prepara_settimane() = settimana in corso e successiva, chiamata dall'app all'apertura.
 
 -- Funzioni sul server (supabase/functions):
 -- tav-registrati  registrazione con codice famiglia (account già confermato)
