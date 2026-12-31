@@ -82,15 +82,17 @@ const MOV = {
     come: 'Sedia appoggiata al muro, così non scivola. Appoggia gli avambracci sul sedile con i gomiti sotto le spalle, poi porta indietro i piedi uno alla volta. Il corpo è una linea dritta dalla testa ai talloni: pancia stretta, sedere né alto né basso.',
     ritmo: 'Fermo, pancia tirata in dentro, respira piano. Mai trattenere il fiato.',
   },
-  ponte: {
-    nome: 'Ponte a terra', lavora: 'Glutei, pancia e schiena', arredo: '',
+  slanci: {
+    nome: 'Slanci indietro in piedi', lavora: 'Glutei e dietro la coscia', arredo: sedia(60, 18),
+    // la gamba che lavora è quella in primo piano, l'altra (K2, F2) resta ferma a terra
     pose: [
-      { H: [38, 121], N: [50, 125], E: [66, 129], M: [84, 129], P: [80, 125], K: [100, 100], F: [118, 131] },
-      { H: [38, 121], N: [50, 125], E: [66, 129], M: [84, 129], P: [77, 111], K: [106, 97], F: [118, 131] },
+      { H: [91, 21], N: [93, 33], E: [79, 47], M: [61, 57], P: [97, 63], K: [98, 95], F: [100, 131], K2: [96, 97], F2: [96, 131] },
+      { H: [88, 22], N: [91, 34], E: [78, 48], M: [61, 57], P: [97, 63], K: [113, 91], F: [130, 122], K2: [95, 97], F2: [96, 131] },
     ],
-    fasi: [{ p: 'su', mosse: [[1, 1], [1, 1]] }, { p: 'giù', mosse: [[0, 2]] }],
-    come: 'Sdraiati a pancia in su su un tappetino, ginocchia piegate, piedi a terra larghi come i fianchi, braccia rilassate lungo il corpo. Al "su" spingi sui talloni e alza il bacino finché spalle, fianchi e ginocchia sono in linea, stringendo i glutei. Al "giù" scendi piano, in due secondi. Le braccia non spingono: la spalla riposa.',
-    ritmo: 'Su e tieni per 2 secondi, giù in 2. Non inarcare la schiena.',
+    lati: ['gamba destra', 'gamba sinistra'],
+    fasi: [{ p: 'su', mosse: [[1, 1], [1, 0.5]] }, { p: 'giù', mosse: [[0, 1.5]] }],
+    come: 'In piedi dietro la sedia, con le mani sullo schienale solo per l\'equilibrio (vanno bene anche al muro). Al "su" porta una gamba tesa indietro, stringendo il gluteo; al "giù" torna piano. Busto fermo e pancia stretta: si muove solo la gamba, senza inarcare la schiena. Prima tutte con una gamba, poi con l\'altra.',
+    ritmo: 'Indietro in 1 secondo, stringi un attimo, torna in 1 e mezzo. Movimento piccolo e controllato, senza strattoni.',
   },
   marcia: {
     nome: 'Marcia sul posto', lavora: 'Riscaldamento', arredo: '',
@@ -207,7 +209,7 @@ export const ESERCIZI = [
   { id: 'piegamenti', dosi: [[12, 0], [15, 0], [20, 0]] },
   { id: 'seduta', dosi: [[0, 30], [0, 40], [0, 50]] },
   { id: 'plank', dosi: [[0, 25], [0, 35], [0, 45]] },
-  { id: 'ponte', dosi: [[12, 0], [15, 0], [18, 0]] },
+  { id: 'slanci', dosi: [[10, 0], [12, 0], [15, 0]] },
 ].map((e) => ({ ...e, ...MOV[e.id] }));
 const RISCALDA = [{ id: 'marcia', sec: 40 }, { id: 'oscilla', sec: 30 }, { id: 'mezzi', sec: 24 }];
 const ALLUNGA = [
@@ -218,11 +220,12 @@ const ALLUNGA = [
 export const RISCALDAMENTO = { secondi: RISCALDA.reduce((s, x) => s + x.sec, 0) };
 export const ALLUNGAMENTO = { secondi: ALLUNGA.reduce((s, x) => s + x.sec, 0) };
 
+const CAMBIO_LATO = 5; // secondi per cambiare gamba
 const durataRip = (m) => m.fasi.reduce((s, f) => s + f.mosse.reduce((a, [, x]) => a + x, 0), 0);
-export const dose = (e, l) => { const [rip, sec] = e.dosi[l.n - 1]; return { rip, sec, testo: sec ? `${sec} secondi` : `${rip} volte` }; };
+export const dose = (e, l) => { const [rip, sec] = e.dosi[l.n - 1]; return { rip, sec, testo: (sec ? `${sec} secondi` : `${rip} volte`) + (e.lati ? ' per gamba' : '') }; };
 export function minutiStimati(l, corta = false) {
   const giri = corta ? 1 : l.giri;
-  const perGiro = ESERCIZI.reduce((s, e) => { const d = dose(e, l); return s + (d.sec ? d.sec + 3 : d.rip * durataRip(e) + 1) + l.pausa; }, 0);
+  const perGiro = ESERCIZI.reduce((s, e) => { const d = dose(e, l); const n = e.lati ? e.lati.length : 1; return s + (d.sec ? d.sec + 3 : d.rip * durataRip(e) + 1) * n + CAMBIO_LATO * (n - 1) + l.pausa; }, 0);
   const tot = perGiro * giri + (l.riposo - l.pausa) * (giri - 1) + RISCALDAMENTO.secondi + 18 + (corta ? 0 : ALLUNGAMENTO.secondi + 40);
   return Math.round(tot / 60);
 }
@@ -296,10 +299,15 @@ export function avviaGuidato(l, esc, { corta = false } = {}) {
     for (let g = 1; g <= giri; g++) {
       ESERCIZI.forEach((e, i) => {
         const d = dose(e, l);
-        const pr = { id: e.id, rip: d.rip, sec: d.sec };
+        const lati = e.lati || [null];
+        const pr = { id: e.id, rip: d.rip, sec: d.sec, lato: lati[0] };
         if (i === 0) passi.push({ tipo: 'pausa', s: g === 1 ? 12 : l.riposo, prossimo: pr, gruppo: `Giro ${g} di ${giri}`, riposo: g > 1 });
         else passi.push({ tipo: 'pausa', s: l.pausa, prossimo: pr, gruppo: `Giro ${g} di ${giri}` });
-        passi.push({ tipo: 'mov', ...pr, gruppo: `Giro ${g} di ${giri}`, n: i + 1 });
+        lati.forEach((lato, k) => {
+          const mov = { ...pr, lato };
+          if (k > 0) passi.push({ tipo: 'pausa', s: CAMBIO_LATO, prossimo: mov, gruppo: `Giro ${g} di ${giri}` });
+          passi.push({ tipo: 'mov', ...mov, gruppo: `Giro ${g} di ${giri}`, n: i + 1, parziale: k < lati.length - 1 });
+        });
       });
     }
     if (!corta) ALLUNGA.forEach((x, i) => { passi.push({ tipo: 'pausa', s: i === 0 ? 10 : 6, prossimo: x, gruppo: 'Allungamento' }); passi.push({ tipo: 'mov', ...x, gruppo: 'Allungamento' }); });
@@ -457,7 +465,7 @@ export function avviaGuidato(l, esc, { corta = false } = {}) {
         }
         if (m.tieni) an.vai(0, 1);
       }
-      if (!st.fine && !st.salta) { bip(988, 0.3, 0.3); vibra([200, 80, 200]); parla('Basta, bravo!'); if (!ESTERNI.has(p.id)) st.esercizi += 1; }
+      if (!st.fine && !st.salta) { bip(988, 0.3, 0.3); vibra([200, 80, 200]); parla('Basta, bravo!'); if (!ESTERNI.has(p.id) && !p.parziale) st.esercizi += 1; }
       $('#g-fase').textContent = ' ';
       await attendi(0.8);
     };
