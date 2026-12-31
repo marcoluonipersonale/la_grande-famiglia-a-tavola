@@ -11,7 +11,7 @@ const PAVIMENTO = '<line x1="6" y1="131" x2="214" y2="131" stroke="var(--linea)"
 
 const piedi = (x) => ({ H: [x, 21], N: [x, 33], E: [x + 1, 55], M: [x + 2, 75], P: [x, 63], K: [x, 95], F: [x, 131] });
 
-// braccia tese che girano intorno alla spalla (cerchi)
+// braccia tese che girano intorno alla spalla (oscillazioni)
 function braccioAngolo(x, gradi) {
   const r = (gradi * Math.PI) / 180;
   return { E: [x + Math.cos(r) * 22, 33 + Math.sin(r) * 22], M: [x + Math.cos(r) * 42, 33 + Math.sin(r) * 42] };
@@ -60,7 +60,7 @@ const MOV = {
     ],
     fasi: [{ p: 'giù', mosse: [[1, 2]] }, { p: 'su', mosse: [[0, 1]] }],
     come: 'Mani al muro all\'altezza delle spalle, un po\' più larghe. Fai un passo indietro coi piedi: il corpo è dritto come una tavola, dalla testa ai talloni. Al "giù" piega i gomiti e porta il petto verso il muro; al "su" spingi via e torna a braccia tese.',
-    ritmo: 'Verso il muro in 2 secondi, via in 1. Più indietro metti i piedi, più è difficile.',
+    ritmo: 'Verso il muro in 2 secondi, via in 1. Se la spalla dà fastidio, gomiti vicini al corpo, mani più basse e piedi più vicini al muro.',
   },
   seduta: {
     nome: 'Seduta al muro', lavora: 'Cosce e glutei', arredo: muro(30), tieni: true,
@@ -82,15 +82,15 @@ const MOV = {
     come: 'Sedia appoggiata al muro, così non scivola. Appoggia gli avambracci sul sedile con i gomiti sotto le spalle, poi porta indietro i piedi uno alla volta. Il corpo è una linea dritta dalla testa ai talloni: pancia stretta, sedere né alto né basso.',
     ritmo: 'Fermo, pancia tirata in dentro, respira piano. Mai trattenere il fiato.',
   },
-  dip: {
-    nome: 'Dip alla sedia', lavora: 'Braccia (dietro) e spalle', arredo: sedia(20, 62),
+  ponte: {
+    nome: 'Ponte a terra', lavora: 'Glutei, pancia e schiena', arredo: '',
     pose: [
-      { H: [66, 51], N: [66, 63], E: [63, 80], M: [60, 97], P: [68, 93], K: [104, 96], F: [106, 131] },
-      { H: [70, 68], N: [70, 80], E: [50, 84], M: [60, 97], P: [72, 110], K: [106, 102], F: [106, 131] },
+      { H: [38, 121], N: [50, 125], E: [66, 129], M: [84, 129], P: [80, 125], K: [100, 100], F: [118, 131] },
+      { H: [38, 121], N: [50, 125], E: [66, 129], M: [84, 129], P: [77, 111], K: [106, 97], F: [118, 131] },
     ],
-    fasi: [{ p: 'giù', mosse: [[1, 2]] }, { p: 'su', mosse: [[0, 1]] }],
-    come: 'Sedia contro il muro. Siediti sul bordo, mani sul bordo del sedile vicino ai fianchi con le dita in avanti, poi fai scivolare il sedere fuori dalla sedia con le ginocchia piegate. Al "giù" piega i gomiti all\'indietro e scendi di poco; al "su" spingi con le braccia e risali.',
-    ritmo: 'Giù in 2 secondi, su in 1. Se senti fastidio alle spalle, scendi meno.',
+    fasi: [{ p: 'su', mosse: [[1, 1], [1, 1]] }, { p: 'giù', mosse: [[0, 2]] }],
+    come: 'Sdraiati a pancia in su su un tappetino, ginocchia piegate, piedi a terra larghi come i fianchi, braccia rilassate lungo il corpo. Al "su" spingi sui talloni e alza il bacino finché spalle, fianchi e ginocchia sono in linea, stringendo i glutei. Al "giù" scendi piano, in due secondi. Le braccia non spingono: la spalla riposa.',
+    ritmo: 'Su e tieni per 2 secondi, giù in 2. Non inarcare la schiena.',
   },
   marcia: {
     nome: 'Marcia sul posto', lavora: 'Riscaldamento', arredo: '',
@@ -102,12 +102,12 @@ const MOV = {
     come: 'In piedi, marcia sul posto alzando bene le ginocchia, fino all\'altezza dei fianchi se ci riesci. Muovi le braccia come quando cammini veloce. Respira con calma.',
     ritmo: 'Un passo ogni mezzo secondo, senza fretta.',
   },
-  cerchi: {
-    nome: 'Cerchi con le braccia', lavora: 'Riscaldamento spalle', arredo: '',
-    pose: [0, 45, 90, 135, 180, 225, 270, 315].map((g) => ({ ...piedi(110), ...braccioAngolo(110, g) })),
-    fasi: [{ p: null, mosse: [[1, 0.25], [2, 0.25], [3, 0.25], [4, 0.25], [5, 0.25], [6, 0.25], [7, 0.25], [0, 0.25]] }],
-    come: 'In piedi, braccia tese. Fai cerchi grandi e lenti con tutte e due le braccia insieme: metà tempo in avanti, metà all\'indietro. La voce ti dice quando cambiare verso.',
-    ritmo: 'Un cerchio ogni 2 secondi.',
+  oscilla: {
+    nome: 'Braccia sciolte avanti e indietro', lavora: 'Riscaldamento spalle', arredo: '',
+    pose: [[90, 90], [60, 112], [112, 60]].map(([a, b]) => { const x = braccioAngolo(110, a); const y = braccioAngolo(110, b); return { ...piedi(110), ...x, E2: y.E, M2: y.M }; }),
+    fasi: [{ p: null, mosse: [[1, 1]] }, { p: null, mosse: [[2, 1]] }],
+    come: 'In piedi, braccia molli lungo i fianchi. Falle dondolare piano, una avanti e una indietro, come quando cammini. Movimento piccolo e basso: le mani non salgono mai sopra la pancia. Se la spalla dà fastidio, muovi solo il braccio sano.',
+    ritmo: 'Un dondolio al secondo, senza slancio.',
   },
   mezzi: {
     nome: 'Mezzi piegamenti con la sedia', lavora: 'Riscaldamento gambe', arredo: sedia(70, 28),
@@ -139,15 +139,15 @@ const MOV = {
     come: 'In piedi, una mano sullo schienale della sedia per l\'equilibrio. Piega una gamba all\'indietro e prendi la caviglia con la mano dallo stesso lato, portando il tallone verso il sedere. Ginocchia vicine, busto dritto: senti tirare davanti alla coscia.',
     ritmo: 'Fermo, senza strattoni.',
   },
-  petto: {
-    nome: 'Allungamento petto', lavora: 'Allungamento', arredo: muro(30), tieni: true,
+  femorale: {
+    nome: 'Allungamento dietro la coscia', lavora: 'Allungamento', arredo: sedia(60, 18), tieni: true,
     pose: [
-      { H: [74, 21], N: [74, 33], E: [53, 33], M: [32, 33], P: [74, 63], K: [74, 95], F: [74, 131] },
-      { H: [82, 22], N: [80, 34], E: [56, 34], M: [32, 33], P: [82, 63], K: [84, 96], F: [86, 131] },
+      { H: [96, 21], N: [96, 33], E: [80, 46], M: [61, 57], P: [96, 63], K: [96, 95], F: [96, 131] },
+      { H: [75, 34], N: [84, 45], E: [76, 63], M: [61, 57], P: [101, 70], K: [86, 101], F: [72, 131], K2: [92, 101], F2: [106, 131] },
     ],
     fasi: [{ p: null, mosse: [[1, 1.5]] }],
-    come: 'Di fianco al muro: appoggia mano e avambraccio al muro, all\'altezza della spalla, col braccio teso indietro. Fai un piccolo passo avanti e ruota piano il petto dalla parte opposta al muro, finché senti tirare davanti alla spalla.',
-    ritmo: 'Fermo, spalle basse e rilassate.',
+    come: 'In piedi dietro la sedia, una mano sullo schienale: usa quella della spalla sana. Porta avanti una gamba tesa col tallone a terra e la punta in su, piega un po\' l\'altra. Spingi il sedere indietro e inclina il busto con la schiena dritta, finché senti tirare dietro la coscia davanti.',
+    ritmo: 'Fermo, schiena dritta, niente molleggi.',
   },
 };
 
@@ -207,13 +207,13 @@ export const ESERCIZI = [
   { id: 'piegamenti', dosi: [[12, 0], [15, 0], [20, 0]] },
   { id: 'seduta', dosi: [[0, 30], [0, 40], [0, 50]] },
   { id: 'plank', dosi: [[0, 25], [0, 35], [0, 45]] },
-  { id: 'dip', dosi: [[8, 0], [12, 0], [15, 0]] },
+  { id: 'ponte', dosi: [[12, 0], [15, 0], [18, 0]] },
 ].map((e) => ({ ...e, ...MOV[e.id] }));
-const RISCALDA = [{ id: 'marcia', sec: 40 }, { id: 'cerchi', sec: 30 }, { id: 'mezzi', sec: 24 }];
+const RISCALDA = [{ id: 'marcia', sec: 40 }, { id: 'oscilla', sec: 30 }, { id: 'mezzi', sec: 24 }];
 const ALLUNGA = [
   { id: 'polpaccio', sec: 20, lato: 'gamba destra dietro' }, { id: 'polpaccio', sec: 20, lato: 'gamba sinistra dietro' },
   { id: 'quadricipite', sec: 20, lato: 'gamba destra' }, { id: 'quadricipite', sec: 20, lato: 'gamba sinistra' },
-  { id: 'petto', sec: 15, lato: 'braccio destro' }, { id: 'petto', sec: 15, lato: 'braccio sinistro' },
+  { id: 'femorale', sec: 15, lato: 'gamba destra' }, { id: 'femorale', sec: 15, lato: 'gamba sinistra' },
 ];
 export const RISCALDAMENTO = { secondi: RISCALDA.reduce((s, x) => s + x.sec, 0) };
 export const ALLUNGAMENTO = { secondi: ALLUNGA.reduce((s, x) => s + x.sec, 0) };
@@ -246,7 +246,7 @@ export function schedeExtra(esc) {
       <p class="esercizio-quanto">${esc(quanto)}</p><p class="piccolo" style="margin:0">${esc(m.come)}</p></div></article>`; };
   return {
     riscaldamento: RISCALDA.map((x, i) => scheda(x.id, `${x.sec} secondi`, 'abc'[i])).join(''),
-    allungamento: [['polpaccio', '20 secondi per gamba'], ['quadricipite', '20 secondi per gamba'], ['petto', '15 secondi per lato']]
+    allungamento: [['polpaccio', '20 secondi per gamba'], ['quadricipite', '20 secondi per gamba'], ['femorale', '15 secondi per gamba']]
       .map(([id, q], i) => scheda(id, q, 'abc'[i])).join(''),
   };
 }
@@ -280,7 +280,7 @@ function bip(freq = 660, durata = 0.12, volume = 0.25) {
 }
 const vibra = (p) => { try { navigator.vibrate?.(p); } catch (_) { /* niente */ } };
 const NUMERI = ['zero', 'uno', 'due', 'tre', 'quattro', 'cinque', 'sei', 'sette', 'otto', 'nove', 'dieci', 'undici', 'dodici', 'tredici', 'quattordici', 'quindici', 'sedici', 'diciassette', 'diciotto', 'diciannove', 'venti'];
-const ESTERNI = new Set(['marcia', 'cerchi', 'mezzi', 'polpaccio', 'quadricipite', 'petto']);
+const ESTERNI = new Set(['marcia', 'oscilla', 'mezzi', 'polpaccio', 'quadricipite', 'femorale']);
 
 // ---------------------------------------------------------------- modalità guidata
 // restituisce { minuti, completo, giri } oppure null se chiuso subito
@@ -435,11 +435,9 @@ export function avviaGuidato(l, esc, { corta = false } = {}) {
           $('#g-fase').textContent = 'VIA';
         }
         let fi = 0; let mi = 0; let resto = 0;
-        const meta = p.id === 'cerchi' ? Math.floor(p.sec / 2) : -1;
         for (let r = p.sec; r > 0 && !st.salta && !st.fine; r--) {
           $('#g-conto').textContent = r;
           if (r === 10 && p.sec >= 20) parla('dieci secondi');
-          if (r === meta) parla('ora all\'indietro');
           if (r <= 3) { bip(660, 0.1); vibra(40); }
           if (m.tieni) { if (!(await attendi(1))) break; continue; }
           // movimento continuo: fa girare le fasi dentro il secondo
@@ -448,7 +446,7 @@ export function avviaGuidato(l, esc, { corta = false } = {}) {
             if (resto <= 0.001) {
               const f = m.fasi[fi]; const [i, s] = f.mosse[mi];
               if (mi === 0 && f.p) { parla(f.p); $('#g-fase').textContent = f.p.toUpperCase(); }
-              const target = r <= meta ? (m.pose.length - i) % m.pose.length : i;
+              const target = i;
               an.vai(target, s); resto = s;
               mi += 1; if (mi >= f.mosse.length) { mi = 0; fi = (fi + 1) % m.fasi.length; }
             }
